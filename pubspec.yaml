@@ -33,15 +33,30 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   fonts:
-    - family: Jakarta
+    # Display: Fredoka (SIL OFL 1.1) · Body: Nunito (SIL OFL 1.1) · Symbol fallback: DejaVu Sans subset (Bitstream Vera licence)
+    - family: Fredoka
       fonts:
-        - asset: assets/fonts/jakarta_regular.ttf
-          weight: 400
-        - asset: assets/fonts/jakarta_medium.ttf
+        - asset: assets/fonts/fredoka_500.ttf
           weight: 500
-        - asset: assets/fonts/jakarta_semibold.ttf
+        - asset: assets/fonts/fredoka_600.ttf
           weight: 600
-        - asset: assets/fonts/jakarta_bold.ttf
+        - asset: assets/fonts/fredoka_700.ttf
           weight: 700
-        - asset: assets/fonts/jakarta_extrabold.ttf
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/nunito_400.ttf
+          weight: 400
+        - asset: assets/fonts/nunito_500.ttf
+          weight: 500
+        - asset: assets/fonts/nunito_600.ttf
+          weight: 600
+        - asset: assets/fonts/nunito_700.ttf
+          weight: 700
+        - asset: assets/fonts/nunito_800.ttf
           weight: 800
+    - family: BitelySymbols
+      fonts:
+        - asset: assets/fonts/symbols_fallback.ttf
+          weight: 400
+        - asset: assets/fonts/symbols_fallback_bold.ttf
+          weight: 700

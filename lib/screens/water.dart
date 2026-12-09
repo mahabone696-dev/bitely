@@ -50,7 +50,7 @@ class _WaterState extends ConsumerState<WaterScreen> {
     final byDay = {for (final w in week) w.epochDay: w.totalMl};
     final days = [for (var i = 6; i >= 0; i--) today - i];
     final ml = int.tryParse(custom.text) ?? 0;
-    final quickColor = context.bx.isDark ? C.water : const Color(0xFF0369A1);
+    final quickColor = context.bx.isDark ? C.water : const Color(0xFF2E6E9E);
     return Scaffold(
       body: PageList(gap: 16, padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
         ScreenHeader(eyebrow: 'Hydration', title: 'Water', onBack: () => context.pop()),

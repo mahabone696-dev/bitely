@@ -10,6 +10,7 @@ import 'package:bitely/core/router.dart';
 import 'package:bitely/data/database.dart';
 import 'package:bitely/data/models.dart';
 import 'package:bitely/data/settings.dart';
+import 'package:bitely/services/companion.dart';
 import 'package:bitely/state/providers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,11 +21,17 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<void> _loadFonts() async {
   Future<ByteData> f(String path) async => ByteData.view((await File(path).readAsBytes()).buffer);
-  final jakarta = FontLoader('Jakarta');
-  for (final w in ['regular', 'medium', 'semibold', 'bold', 'extrabold']) {
-    jakarta.addFont(f('assets/fonts/jakarta_$w.ttf'));
+  for (final (family, files) in [
+    ('Fredoka', ['fredoka_500', 'fredoka_600', 'fredoka_700']),
+    ('Nunito', ['nunito_400', 'nunito_500', 'nunito_600', 'nunito_700', 'nunito_800']),
+    ('BitelySymbols', ['symbols_fallback', 'symbols_fallback_bold']),
+  ]) {
+    final l = FontLoader(family);
+    for (final f0 in files) {
+      l.addFont(f('assets/fonts/$f0.ttf'));
+    }
+    await l.load();
   }
-  await jakarta.load();
   final root = Platform.environment['FLUTTER_ROOT'] ?? '/home/box/flutter';
   final icons = FontLoader('MaterialIcons')..addFont(f('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf'));
   await icons.load();
@@ -96,7 +103,7 @@ void main() {
   setUpAll(_loadFonts);
 
   Future<void> shot(WidgetTester t, String name, String location,
-      {UserSettings? settings, ThemeMode mode = ThemeMode.light, bool seed = true}) async {
+      {UserSettings? settings, ThemeMode mode = ThemeMode.light, bool seed = true, Companion? companion, bool celebrate = false}) async {
     t.view.physicalSize = const Size(1080, 2340);
     t.view.devicePixelRatio = 2.625;
     addTearDown(t.view.reset);
@@ -106,8 +113,18 @@ void main() {
     await t.runAsync(() async {
       db = await AppDatabase.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
       if (seed) await _seed(db, todayEpochDay());
+      if (celebrate) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        await FoodRepository(db).add(FoodEntry(
+            name: 'Apple & peanut butter', servingDescription: '1 apple, 1 tbsp', calories: 200, proteinG: 5, carbsG: 22, fatG: 8,
+            mealType: MealType.snack, epochDay: todayEpochDay(), createdAtMillis: now, source: EntrySource.manual));
+        for (var i = 0; i < 5; i++) {
+          await WaterRepository(db).insert(WaterLog(epochDay: todayEpochDay(), amountMl: 250, createdAtMillis: now));
+        }
+      }
       prefs = await SharedPreferences.getInstance();
       await (settings ?? const UserSettings()).save(prefs);
+      if (companion != null) await CompanionStore(prefs).save(companion);
     });
     await t.pumpWidget(ProviderScope(
       overrides: [
@@ -148,4 +165,21 @@ void main() {
   testWidgets('history', (t) => shot(t, '17-history', '/more/history', settings: u));
   testWidgets('settings', (t) => shot(t, '18-settings', '/more/settings', settings: u));
   testWidgets('settings pro', (t) => shot(t, '19-settings-pro', '/more/settings', settings: _user(pro: true)));
+  // Companion (Pro).
+  final buddy = Companion(
+      name: 'Mossy', species: CompanionSpecies.sprig, bodyColor: 0xFFB9DFA0, source: CompanionSource.demo, createdAtMillis: 1);
+  final pro = _user(pro: true);
+  testWidgets('companion teaser', (t) => shot(t, '25-companion-free', '/more/companion', settings: u));
+  testWidgets('companion screen', (t) => shot(t, '26-companion-create', '/more/companion', settings: pro, companion: buddy));
+  testWidgets('today companion', (t) => shot(t, '27-today-companion', '/today', settings: pro, companion: buddy));
+  testWidgets('today celebrate', (t) => shot(t, '28-today-celebrate', '/today', settings: pro, companion: buddy, celebrate: true));
+  testWidgets('companion night', (t) => shot(t, '29-companion-night', '/more/companion', settings: pro, mode: ThemeMode.dark,
+      companion: buddy.copyWith(species: CompanionSpecies.glim, name: 'Glim', bodyColor: 0xFFF6C38E)));
+  // Night / starlight variants.
+  const night = ThemeMode.dark;
+  testWidgets('insights night', (t) => shot(t, '20-insights-night', '/insights', settings: _user(pro: true), mode: night));
+  testWidgets('fasting night', (t) => shot(t, '21-fasting-night', '/more/fasting', settings: u, mode: night));
+  testWidgets('more night', (t) => shot(t, '22-more-night', '/more', settings: u, mode: night));
+  testWidgets('log night', (t) => shot(t, '23-log-food-night', '/log?day=${todayEpochDay()}', settings: u, mode: night));
+  testWidgets('settings night', (t) => shot(t, '24-settings-night', '/more/settings', settings: u, mode: night));
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/theme.dart';
 import '../state/providers.dart';
+import 'storybook.dart';
 
 void openPaywall(BuildContext context, String feature) => context.push('/paywall?from=$feature');
 
@@ -32,7 +33,7 @@ class ProUpsellCard extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: Brushes.proHero,
           borderRadius: BorderRadius.circular(24),
-          boxShadow: const [BoxShadow(color: Color(0x55064E3B), blurRadius: 24, offset: Offset(0, 8), spreadRadius: -6)],
+          boxShadow: const [BoxShadow(color: Color(0x553B2F5A), blurRadius: 24, offset: Offset(0, 8), spreadRadius: -6)],
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -41,6 +42,7 @@ class ProUpsellCard extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Stack(children: [
+              const Positioned.fill(child: CustomPaint(painter: HeroScenery(seed: 5))),
               Positioned(right: -50, top: -70, child: _blob(150, C.proGold.withValues(alpha: 0.10))),
               Positioned(left: -40, bottom: -50, child: _blob(110, C.lime400.withValues(alpha: 0.06))),
               Padding(

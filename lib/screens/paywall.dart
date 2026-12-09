@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/theme.dart';
 import '../services/billing.dart';
 import '../state/providers.dart';
+import '../widgets/storybook.dart';
 
 String paywallHeadline(String feature) => switch (feature) {
       'recipes' => 'Save unlimited recipes',
@@ -13,10 +14,12 @@ String paywallHeadline(String feature) => switch (feature) {
       'insights' => 'See the bigger picture',
       'macros' => 'Set your own macro targets',
       'export' => 'Take your data with you',
+      'companion' => 'Meet your storybook Companion',
       _ => 'Reach your goal faster',
     };
 
 const _perks = [
+  (Icons.pets_rounded, C.snack, 'Companion from your selfie', 'An original storybook buddy that cheers your streaks and goals.'),
   (Icons.menu_book_rounded, C.recipe, 'Unlimited recipes', 'Free plan keeps 3. Create and import from any site.'),
   (Icons.calendar_month_rounded, C.plan, 'Full 7-day meal plan', 'Free plan covers today + 2 days.'),
   (Icons.insights_rounded, C.water, '30-day insights & macro adherence', 'Trends, averages and how often you hit each macro.'),
@@ -64,6 +67,7 @@ class _PaywallState extends ConsumerState<PaywallScreen> {
       body: Container(
         decoration: const BoxDecoration(gradient: Brushes.proHero),
         child: Stack(children: [
+          const Positioned.fill(child: CustomPaint(painter: HeroScenery(seed: 11))),
           Positioned(right: -100, top: -80, child: _blob(300, C.proGold.withValues(alpha: 0.08))),
           Positioned(left: -130, top: 300, child: _blob(240, C.lime400.withValues(alpha: 0.05))),
           SafeArea(
@@ -115,7 +119,7 @@ class _PaywallState extends ConsumerState<PaywallScreen> {
                     if (r is PurchaseError)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
-                        child: Text(r.message, textAlign: TextAlign.center, style: context.tt.bodySmall?.copyWith(color: const Color(0xFFFF8A80))),
+                        child: Text(r.message, textAlign: TextAlign.center, style: context.tt.bodySmall?.copyWith(color: const Color(0xFFFFB4A0))),
                       ),
                     const SizedBox(height: 12),
                   ]),

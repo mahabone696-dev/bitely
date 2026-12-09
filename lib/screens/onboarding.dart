@@ -7,6 +7,7 @@ import '../services/auth.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/storybook.dart';
 
 const _pages = [
   ('Snap · Scan · Search', 'Log a meal in seconds',
@@ -46,6 +47,7 @@ class _WelcomeState extends ConsumerState<WelcomeScreen> {
       body: Container(
         decoration: const BoxDecoration(gradient: Brushes.hero),
         child: Stack(children: [
+          const Positioned.fill(child: CustomPaint(painter: HeroScenery(seed: 9))),
           Positioned(right: -90, top: -60, child: _blob(280, C.lime400.withValues(alpha: 0.07))),
           Positioned(left: -120, top: 320, child: _blob(220, Colors.white.withValues(alpha: 0.04))),
           SafeArea(
@@ -251,6 +253,7 @@ class _AuthState extends ConsumerState<AuthScreen> {
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(gradient: dark ? Brushes.heroDark : Brushes.hero, borderRadius: BorderRadius.circular(28)),
                 child: Stack(children: [
+                  const Positioned.fill(child: CustomPaint(painter: HeroScenery(seed: 4, hills: false))),
                   Positioned(right: -60, top: -50, child: _blob(170, C.lime400.withValues(alpha: 0.08))),
                   Padding(
                     padding: const EdgeInsets.all(22),

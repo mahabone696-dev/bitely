@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/theme.dart';
 import 'common.dart';
+import 'storybook.dart';
 
-/// Animated gradient ring with a centre slot (calorie, water and fasting rings).
+/// Animated progress "orb": a glowing aura arc around a softly lit sphere, with a twinkle at the tip.
+/// With [fill] the orb also fills like a potion to the same level, so progress reads twice.
 class GradientRing extends StatelessWidget {
   const GradientRing({
     super.key,
@@ -16,11 +18,13 @@ class GradientRing extends StatelessWidget {
     this.track,
     this.child,
     this.glow = 1.5,
+    this.fill = false,
   });
   final double fraction, diameter, stroke, glow;
   final List<Color> colors;
   final Color? track;
   final Widget? child;
+  final bool fill;
   @override
   Widget build(BuildContext context) => SizedBox(
         width: diameter,
@@ -30,7 +34,7 @@ class GradientRing extends StatelessWidget {
           duration: const Duration(milliseconds: 1000),
           curve: Curves.easeOutCubic,
           builder: (_, f, c) => CustomPaint(
-            painter: _RingPainter(f, stroke, colors, track ?? context.cs.surfaceContainerHighest, glow),
+            painter: _OrbPainter(f, stroke, colors, track ?? context.cs.surfaceContainerHighest, glow, context.bx.glow, fill),
             child: Center(child: c),
           ),
           child: child,
@@ -38,36 +42,87 @@ class GradientRing extends StatelessWidget {
       );
 }
 
-class _RingPainter extends CustomPainter {
-  _RingPainter(this.f, this.stroke, this.colors, this.track, this.glow);
+class _OrbPainter extends CustomPainter {
+  _OrbPainter(this.f, this.stroke, this.colors, this.track, this.glow, this.light, this.fill);
   final double f, stroke, glow;
   final List<Color> colors;
-  final Color track;
+  final Color track, light;
+  final bool fill;
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke, size.height - stroke);
+    final c = size.center(Offset.zero);
+    final inner = size.width / 2 - stroke * 1.15;
+
+    // Soft lit sphere.
+    canvas.drawCircle(
+        c,
+        inner,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.25, -0.35),
+            colors: [light.withValues(alpha: 0.30), colors[colors.length > 2 ? 2 : 0].withValues(alpha: 0.10), Colors.transparent],
+            stops: const [0, 0.65, 1],
+          ).createShader(Rect.fromCircle(center: c, radius: inner)));
+    if (fill && f > 0) {
+      canvas.save();
+      canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: inner)));
+      final top = c.dy + inner - inner * 2 * f;
+      final wave = Path()..moveTo(c.dx - inner, top);
+      for (double x = -inner; x <= inner; x += 4) {
+        wave.lineTo(c.dx + x, top + math.sin(x / inner * math.pi * 2) * 3.5);
+      }
+      wave
+        ..lineTo(c.dx + inner, c.dy + inner)
+        ..lineTo(c.dx - inner, c.dy + inner)
+        ..close();
+      canvas.drawPath(
+          wave,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [colors[0].withValues(alpha: 0.34), colors[colors.length > 2 ? 2 : 1].withValues(alpha: 0.26)],
+            ).createShader(Rect.fromCircle(center: c, radius: inner)));
+      canvas.restore();
+    }
+    // Glass sheen.
+    canvas.drawArc(Rect.fromCircle(center: c, radius: inner * 0.82), math.pi * 1.08, math.pi * 0.42, false, Paint()
+      ..color = Colors.white.withValues(alpha: 0.22)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = inner * 0.07);
+
     canvas.drawArc(rect, 0, math.pi * 2, false, Paint()
       ..color = track
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke);
     if (f <= 0) return;
     final sweep = SweepGradient(colors: colors, transform: const GradientRotation(-math.pi / 2));
-    final shader = sweep.createShader(rect);
+    // Aura.
     canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * f, false, Paint()
-      ..shader = SweepGradient(colors: colors.map((c) => c.withValues(alpha: 0.22)).toList(), transform: const GradientRotation(-math.pi / 2))
+      ..shader = SweepGradient(colors: colors.map((c) => c.withValues(alpha: 0.6)).toList(), transform: const GradientRotation(-math.pi / 2))
           .createShader(rect)
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = stroke * glow);
+      ..strokeWidth = stroke * glow
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, stroke * 0.55));
     canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * f, false, Paint()
-      ..shader = shader
+      ..shader = sweep.createShader(rect)
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = stroke);
+    // Twinkle at the tip.
+    final a = -math.pi / 2 + math.pi * 2 * f;
+    final tip = c + Offset(math.cos(a), math.sin(a)) * (rect.width / 2);
+    canvas.drawCircle(tip, stroke * 0.7, Paint()
+      ..color = Colors.white.withValues(alpha: 0.5)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, stroke * 0.4));
+    paintSparkle(canvas, tip, stroke * 0.55, Colors.white);
   }
 
   @override
-  bool shouldRepaint(_RingPainter o) => o.f != f || o.track != track || o.colors != colors;
+  bool shouldRepaint(_OrbPainter o) => o.f != f || o.track != track || o.colors != colors || o.fill != fill || o.light != light;
 }
 
 class CalorieRing extends StatelessWidget {
@@ -82,10 +137,11 @@ class CalorieRing extends StatelessWidget {
       diameter: diameter,
       stroke: stroke,
       glow: 1.6,
-      track: Colors.white.withValues(alpha: 0.12),
-      colors: over ? const [Color(0xFFFFA26B), Color(0xFFFF5A5F), Color(0xFFFFA26B)] : Brushes.ring,
+      fill: true,
+      track: Colors.white.withValues(alpha: 0.14),
+      colors: over ? const [Color(0xFFFFC49A), Color(0xFFE5674F), Color(0xFFFFC49A)] : Brushes.ring,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.local_fire_department_rounded, size: 20, color: over ? const Color(0xFFFF8A80) : C.lime400),
+        Icon(Icons.local_fire_department_rounded, size: 20, color: over ? const Color(0xFFFFB4A0) : C.lime400),
         Text('${(goal - consumed).abs()}', style: context.tt.displayMedium?.copyWith(color: Colors.white)),
         Text(over ? 'kcal over goal' : 'kcal remaining',
             style: context.tt.labelLarge?.copyWith(color: Colors.white.withValues(alpha: 0.7))),

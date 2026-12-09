@@ -8,6 +8,7 @@ import '../data/models.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/storybook.dart';
 
 class FastPreset {
   final String label;
@@ -122,9 +123,10 @@ class _FastingState extends ConsumerState<FastingScreen> {
       decoration: BoxDecoration(
         gradient: context.bx.hero,
         borderRadius: BorderRadius.circular(32),
-        boxShadow: const [BoxShadow(color: Color(0x660B2E22), blurRadius: 30, offset: Offset(0, 12), spreadRadius: -10)],
+        boxShadow: const [BoxShadow(color: Color(0x55302545), blurRadius: 30, offset: Offset(0, 12), spreadRadius: -10)],
       ),
       child: Stack(children: [
+        const Positioned.fill(child: CustomPaint(painter: HeroScenery())),
         Positioned(
             right: -90,
             top: -90,
@@ -141,7 +143,7 @@ class _FastingState extends ConsumerState<FastingScreen> {
               track: Colors.white.withValues(alpha: 0.12),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text(active == null ? 'Ready to fast' : (frac >= 1 ? 'Goal reached!' : 'Fasting'),
-                    style: context.tt.labelLarge?.copyWith(color: const Color(0xFFFDE68A))),
+                    style: context.tt.labelLarge?.copyWith(color: const Color(0xFFFFE3A3))),
                 Text(formatDuration(elapsed), style: context.tt.displaySmall?.copyWith(color: Colors.white)),
                 Text(active == null ? '${target}h goal · $targetLabel' : '${(frac * 100).toInt().clamp(0, 999)}% of ${target}h',
                     style: context.tt.labelMedium?.copyWith(color: Colors.white70)),

@@ -8,6 +8,8 @@ import '../services/auth.dart';
 import '../services/barcode.dart';
 import '../services/billing.dart';
 import '../services/food_ai.dart';
+import '../services/companion.dart';
+import '../services/insights.dart';
 import '../services/recipe_import.dart';
 
 /// Overridden in main() / tests once the database is open.
@@ -86,4 +88,40 @@ final planRangeProvider = StreamProvider.family<List<MealPlanItem>, (int, int)>(
 final nowProvider = StreamProvider<int>((ref) async* {
   yield DateTime.now().millisecondsSinceEpoch;
   yield* Stream.periodic(const Duration(seconds: 1), (_) => DateTime.now().millisecondsSinceEpoch);
+});
+
+// Companion (Pro)
+final companionStoreProvider = Provider((ref) => CompanionStore(ref.watch(prefsProvider)));
+
+class CompanionController extends Notifier<Companion?> {
+  @override
+  Companion? build() => ref.watch(companionStoreProvider).load();
+
+  Future<void> set(Companion? c) async {
+    state = c;
+    await ref.read(companionStoreProvider).save(c);
+  }
+
+  Future<void> rename(String name) async {
+    final c = state;
+    if (c != null && name.trim().isNotEmpty) await set(c.copyWith(name: name.trim()));
+  }
+}
+
+final companionProvider = NotifierProvider<CompanionController, Companion?>(CompanionController.new);
+
+final mockCompanionGeneratorProvider = Provider((ref) => MockCompanionGenerator());
+
+/// Real image model when AI is configured in Settings, otherwise the on-device demo.
+final companionGeneratorProvider = Provider<CompanionGenerator>((ref) {
+  final s = ref.watch(settingsProvider);
+  if (!s.aiConfigured) return ref.watch(mockCompanionGeneratorProvider);
+  return RemoteCompanionGenerator(baseUrl: s.aiBaseUrl, apiKey: s.aiApiKey, model: ref.watch(companionStoreProvider).imageModel);
+});
+
+/// Current on-target streak (days), for the companion.
+final streakProvider = Provider<int>((ref) {
+  final totals = ref.watch(dailyTotalsProvider).value ?? const <DayTotals>[];
+  final goal = ref.watch(settingsProvider.select((s) => s.calorieGoal));
+  return computeStreak({for (final t in totals) t.epochDay: t.calories}, goal, todayEpochDay());
 });

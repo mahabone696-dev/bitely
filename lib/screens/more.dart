@@ -35,6 +35,21 @@ class MoreScreen extends ConsumerWidget {
       row(_Tile(Icons.menu_book_rounded, C.recipe, 'Recipes', 'Create or import', () => open('recipes')),
           _Tile(Icons.calendar_month_rounded, C.plan, 'Meal plan', 'Your week ahead', () => open('plan'))),
       BitelyCard(
+        onTap: () => open('companion'),
+        padding: const EdgeInsets.all(16),
+        child: Row(children: [
+          const TintedIcon(Icons.pets_rounded, C.snack),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Companion', style: context.tt.titleMedium),
+              Text('Your storybook buddy from a selfie', style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+            ]),
+          ),
+          if (!isPro) const ProBadge() else Icon(Icons.chevron_right_rounded, color: context.cs.onSurfaceVariant),
+        ]),
+      ),
+      BitelyCard(
         onTap: () => open('settings'),
         padding: const EdgeInsets.all(16),
         child: Row(children: [

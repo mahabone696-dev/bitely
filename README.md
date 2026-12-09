@@ -5,7 +5,11 @@ Bitely is an AI calorie and macro tracker. This repo is the cross-platform **Flu
 
 * Package / bundle id: `com.bitely.app` (same id as the native app, so it installs as an upgrade of it).
 * Stack: Flutter 3.50 / Dart 3.14, Material 3 (`material_ui`), Riverpod 3, go_router, sqflite, shared_preferences.
-* Font: Plus Jakarta Sans (bundled, OFL). Icons: Material Icons.
+* Look: a whimsical, hand-painted **storybook** theme with an original art direction inspired by cosy fantasy animation and adventure games.
+  It uses no third-party artwork, characters, logos or trademarks.
+* Fonts (bundled, see `assets/licenses/`): **Fredoka** for headings and **Nunito** for body text, both SIL OFL 1.1.
+  A small **DejaVu Sans** subset (Bitstream Vera licence) is the symbol fallback for → ≈ ▲ ✓.
+* Icons: Material Icons (rounded).
 
 ## Run
 
@@ -13,7 +17,8 @@ Bitely is an AI calorie and macro tracker. This repo is the cross-platform **Flu
 flutter pub get
 flutter run                         # device or emulator
 flutter build apk --debug           # → build/app/outputs/flutter-apk/app-debug.apk
-flutter test test/services_test.dart          # 13 unit tests (logic, auth, DB via sqflite ffi)
+flutter build apk --release --target-platform android-arm64   # slim (~21 MB) sideloadable APK, debug-key signed
+flutter test test/services_test.dart          # 17 unit tests (logic, auth, DB via sqflite ffi, companion)
 flutter test --update-goldens test/screens_golden_test.dart   # re-render docs/screens/*.png
 ```
 
@@ -46,7 +51,21 @@ holds the key, so no key ships inside the app.
 | Meal plan | A 7-day strip, per-meal planned items, totals vs goal, **apply day to log**. |
 | Pro | Paywall (annual $29.99 with a 7-day trial, monthly $4.99). Gating: 3 free recipes, 3 free plan days, 30-day insights, macro adherence, custom macros, CSV export. |
 | Export | CSV (`date,meal,name,serving,calories,protein_g,carbs_g,fat_g,source`) through the system share sheet. |
-| Theme | Light and dark (follows the system), gradient hero cards, floating pill nav plus a "+" log button. |
+| Theme | **Storybook** style. Light mode is a painted dawn-meadow backdrop (sky gradient, clouds, rolling hills, paper grain, vignette), with parchment panels in warm inked borders and painted hero scenes with hills and sparkles. Calorie, water and fasting progress use a glowing **orb** with an aura arc, a potion-style fill and a twinkle at the tip. Dark mode is **night / starlight**: a twilight sky with a moon, stars and lamp-glow accents. Floating parchment pill nav plus a "+" log button. |
+| Companion (Pro) | Take a selfie and get an original storybook companion, saved on the device (re-generate, rename or pick a spirit any time). It appears on Today, in Insights and in "logged!" toasts. A small state machine (`reactTo` in `services/companion.dart`) maps today's progress to a mood and a line: sleepy, idle, cheer, goal hit, celebrate (streaks and multiple goals) and gentle nudges (no meal yet, low water, over target). |
+
+## Free vs Pro
+
+| Feature | Free | Pro |
+|---|---|---|
+| Food logging (photo, manual, barcode), Today, History | ✓ | ✓ |
+| Fasting, Water, Weight | ✓ | ✓ |
+| Insights | 7 days | 7 + 30 days, macro adherence |
+| Recipes | 3 | Unlimited |
+| Meal plan | Today + 2 days | Full 7 days |
+| Custom macro targets | – | ✓ |
+| CSV export | – | ✓ |
+| **Companion** (selfie → storybook buddy that reacts to your goals) | Teaser only | ✓ |
 
 ## What is mocked (clearly labelled in the UI)
 
@@ -54,6 +73,12 @@ holds the key, so no key ships inside the app.
   same sample dish, based on its average colour and checksum. The screen shows a "Demo mode" banner and a "Demo estimate" badge.
   `RemoteFoodEstimator` (an OpenAI-compatible `/chat/completions` call with a base64 image) is wired in and used as soon as a
   base URL and key are configured and "Always use demo mock" is off.
+* **Companion generation**: the default is an on-device **DEMO** (`MockCompanionGenerator`), badged "Demo" everywhere.
+  It picks one of four **original** Bitely spirits (Sprig, Puff, Nib, Glim), all drawn in code in `widgets/companion.dart`,
+  from the photo's checksum, and tints it with a pastel version of the photo's average colour. The selfie isn't uploaded or kept.
+  `RemoteCompanionGenerator` (an OpenAI-compatible `POST {base}/images/edits` call with the selfie, default model `gpt-image-1`,
+  that reads `b64_json` or `url`) is wired in. It only runs when an AI base URL and key are set in **Settings → AI**
+  and "Always use demo mock" is off. No key is bundled, and the build never calls a paid API.
 * **Billing**: `MockBillingService` unlocks Pro locally after a short delay. **No payment is taken.** The paywall and Settings both
   say "Test build: simulated". TODO: implement `BillingService` with `in_app_purchase` (Google Play Billing / StoreKit),
   verify receipts server-side, and restore purchases (see `lib/services/billing.dart`).
@@ -71,13 +96,14 @@ lib/
   core/       theme, formatting, router (+ onboarding gate), app shell / floating nav
   data/       models, sqflite database + repositories (live streams), settings (shared_preferences)
   services/   goal_calculator, auth (PBKDF2), billing (mock), food_ai (mock + remote), barcode (OFF),
-              recipe_import (JSON-LD), insights, csv_export
+              recipe_import (JSON-LD), insights, csv_export, companion (store, generators, reactions)
   state/      Riverpod providers
   screens/    onboarding, goal_wizard, paywall, today, log, history, insights, more, fasting, water,
-              weight, recipes, meal_plan, settings
-  widgets/    common UI kit, charts (ring, bars, line), pro (badges, upsell, locks)
+              weight, recipes, meal_plan, settings, companion
+  widgets/    common UI kit, charts (orb, bars, line), pro (badges, upsell, locks), storybook (backdrop, scenery,
+              sparkles), companion (original sprites, moods, cards)
 test/         services_test.dart (unit), screens_golden_test.dart (renders docs/screens)
-docs/screens/ screenshots rendered from the real widgets with seeded sample data
+docs/screens/ screenshots rendered from the real widgets with seeded sample data (light, night and companion states)
 ```
 
 Nutrition values are estimates, not medical advice.

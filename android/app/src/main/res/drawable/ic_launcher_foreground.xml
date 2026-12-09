@@ -1,10 +1,11 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <!-- leaf sprouting from the top -->
-    <path android:fillColor="#FFA3E635" android:pathData="M54,40C54,31 60,25 69,25C69,34 63,40 54,40z" />
-    <path android:fillColor="#FFD9F99D" android:pathData="M54,40C54,33 49,29 42,29C42,36 47,40 54,40z" />
+    <path android:fillColor="#FF9FD36F" android:pathData="M54,40C54,31 60,25 69,25C69,34 63,40 54,40z" />
+    <path android:fillColor="#FFF4D98A" android:pathData="M54,40C54,33 49,29 42,29C42,36 47,40 54,40z" />
     <!-- bowl / plate with a bite out of the right side -->
-    <path android:fillColor="#FFFFFFFF"
+    <path android:fillColor="#FFFFF8E8"
         android:pathData="M30,46h48c0,0 0,4 -1,8a6,6 0,0 0,-3 9c-3,8 -10,14 -20,14s-21,-8 -24,-23c-0.5,-3 0,-8 0,-8z" />
-    <path android:fillColor="#FF065F46" android:pathData="M76,54a4.5,4.5 0,1 0,0.01 0z" />
+    <path android:fillColor="#FF3B6F47" android:pathData="M76,54a4.5,4.5 0,1 0,0.01 0z" />
+    <path android:fillColor="#FFFFF1C9" android:pathData="M36,25.5Q36,30 40.5,30Q36,30 36,34.5Q36,30 31.5,30Q36,30 36,25.5z" />
 </vector>

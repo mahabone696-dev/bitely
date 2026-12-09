@@ -16,6 +16,8 @@ import '../services/food_ai.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../services/companion.dart';
+import '../widgets/companion.dart';
 
 enum LogMode { photo, manual, barcode }
 
@@ -176,7 +178,7 @@ class _LogState extends ConsumerState<LogScreen> {
           photoPath: thumb,
         ));
     if (!mounted) return;
-    showSnack(context, 'Saved to ${meal.label}');
+    showCompanionSnack(context, ref, 'Saved to ${meal.label}', loggedLine(meal.label));
     context.canPop() ? context.pop() : context.go('/today');
   }
 

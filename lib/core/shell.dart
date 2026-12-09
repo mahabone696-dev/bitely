@@ -31,7 +31,7 @@ class AppShell extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: context.cs.surface,
                   borderRadius: BorderRadius.circular(32),
-                  border: context.bx.isDark ? Border.all(color: context.cs.outlineVariant) : null,
+                  border: Border.all(color: context.bx.cardBorder, width: 1.2),
                   boxShadow: [BoxShadow(color: context.bx.cardShadow, blurRadius: 24, offset: const Offset(0, 8), spreadRadius: -4)],
                 ),
                 child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
@@ -48,7 +48,8 @@ class AppShell extends StatelessWidget {
               decoration: const BoxDecoration(
                 gradient: Brushes.accent,
                 shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: Color(0x8810B981), blurRadius: 20, offset: Offset(0, 6), spreadRadius: -4)],
+                border: Border.fromBorderSide(BorderSide(color: Color(0xCCFFF8E8), width: 2.5)),
+                boxShadow: [BoxShadow(color: Color(0x884A8A4F), blurRadius: 20, offset: Offset(0, 6), spreadRadius: -4)],
               ),
               child: Material(
                 type: MaterialType.transparency,

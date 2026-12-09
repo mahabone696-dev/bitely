@@ -4,13 +4,16 @@ import 'package:bitely/data/database.dart';
 import 'package:bitely/data/models.dart';
 import 'package:bitely/services/auth.dart';
 import 'package:bitely/services/barcode.dart';
+import 'package:bitely/services/companion.dart';
 import 'package:bitely/services/csv_export.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bitely/services/food_ai.dart';
 import 'package:bitely/services/goal_calculator.dart';
 import 'package:bitely/services/insights.dart';
 import 'package:bitely/services/recipe_import.dart';
 import 'package:bitely/core/router.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 String hex(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
@@ -160,5 +163,52 @@ void main() {
     expect(gateRedirect(s(true, true, true), '/today'), isNull);
     expect(gateRedirect(s(true, true, true), '/auth'), '/today');
     expect(gateRedirect(s(true, true, true, true), '/auth'), isNull);
+  });
+
+  group('Companion', () {
+    CompanionSignals sig({int kcal = 0, int water = 0, int entries = 1, int streak = 0, int hour = 12, double protein = 0}) =>
+        CompanionSignals(kcal: kcal, kcalGoal: 2000, proteinG: protein, proteinGoal: 120, waterMl: water, waterGoal: 2500,
+            entriesToday: entries, streak: streak, hour: hour);
+    test('reaction state machine', () {
+      expect(reactTo(sig(kcal: 1950, streak: 4)).mood, CompanionMood.celebrate);
+      expect(reactTo(sig(kcal: 1950, water: 2600)).mood, CompanionMood.celebrate);
+      expect(reactTo(sig(kcal: 1950)).mood, CompanionMood.goalHit);
+      expect(reactTo(sig(kcal: 900, water: 2500)).focus, CompanionFocus.water);
+      expect(reactTo(sig(kcal: 2400)).mood, CompanionMood.nudge);
+      expect(reactTo(sig(entries: 0, hour: 23)).mood, CompanionMood.sleepy);
+      expect(reactTo(sig(entries: 0, hour: 15)).focus, CompanionFocus.logging);
+      expect(reactTo(sig(kcal: 800, hour: 19, water: 500)).focus, CompanionFocus.water);
+      expect(reactTo(sig(kcal: 1100)).mood, CompanionMood.cheer);
+      expect(reactToStreak(streak: 7, onTargetDays: 7, days: 7).mood, CompanionMood.celebrate);
+      expect(reactToStreak(streak: 0, onTargetDays: 0, days: 5).mood, CompanionMood.nudge);
+    });
+    test('demo generator is deterministic, original sprite + pastel tint, badged as mock', () {
+      const fp = ImageFingerprint(987654, 200, 120, 90);
+      final a = MockCompanionGenerator().generateFor(fp), b = MockCompanionGenerator().generateFor(fp);
+      expect(a.species, b.species);
+      expect(a.bodyColor, b.bodyColor);
+      expect(a.isMock, isTrue);
+      expect(a.portraitPng, isNull);
+      final c = a.bodyColor;
+      final l = (((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255)) / 3;
+      expect(l, greaterThan(150)); // light pastel
+    });
+    test('store persists across loads', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = CompanionStore(prefs);
+      expect(store.load(), isNull);
+      await store.save(const Companion(
+          name: 'Nib', species: CompanionSpecies.nib, bodyColor: 0xFFE8C9A0, source: CompanionSource.demo, createdAtMillis: 5));
+      final back = CompanionStore(prefs).load()!;
+      expect(back.name, 'Nib');
+      expect(back.species, CompanionSpecies.nib);
+      expect(back.isDemo, isTrue);
+      expect(store.imageModel, kImageModel);
+    });
+    test('image response parsing (b64_json)', () async {
+      final png = await RemoteCompanionGenerator.portraitFromResponse('{"data":[{"b64_json":"iVBORw=="}]}', http.Client());
+      expect(png, isNotEmpty);
+    });
   });
 }

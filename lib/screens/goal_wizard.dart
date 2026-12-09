@@ -311,7 +311,7 @@ class _GoalWizardState extends ConsumerState<GoalWizardScreen> {
             const SizedBox(width: 12),
             Expanded(
                 child: ChoiceCard(
-                    title: 'Female', selected: male == false, tint: const Color(0xFFEC4899), onTap: () => setState(() => male = false))),
+                    title: 'Female', selected: male == false, tint: const Color(0xFFE38BA6), onTap: () => setState(() => male = false))),
           ]),
           Text('Mifflin-St Jeor uses a different constant for each. Pick the one closest to your physiology.',
               style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),

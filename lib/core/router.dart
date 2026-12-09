@@ -19,6 +19,7 @@ import '../screens/water.dart';
 import '../screens/weight.dart';
 import '../state/providers.dart';
 import 'shell.dart';
+import '../screens/companion.dart';
 
 /// Bridges Riverpod settings changes into go_router's refresh.
 class _RouterRefresh extends ChangeNotifier {
@@ -86,6 +87,7 @@ GoRouter buildRouter(Ref ref, {String initialLocation = '/today'}) {
               GoRoute(path: 'history', builder: (_, _) => const HistoryScreen()),
               GoRoute(path: 'plan', builder: (_, _) => const MealPlanScreen()),
               GoRoute(path: 'settings', builder: (_, _) => const SettingsScreen()),
+              GoRoute(path: 'companion', builder: (_, _) => const CompanionScreen()),
               GoRoute(
                 path: 'recipes',
                 builder: (_, _) => const RecipesScreen(),

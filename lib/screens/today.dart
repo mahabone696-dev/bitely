@@ -9,6 +9,9 @@ import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/pro.dart';
+import '../widgets/storybook.dart';
+import '../services/companion.dart';
+import '../widgets/companion.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
@@ -57,6 +60,25 @@ class _TodayState extends ConsumerState<TodayScreen> {
         ]),
       ),
       _Hero(kcal: kcal, p: p, c: c, f: f),
+      if (day == today)
+        CompanionSlot(
+          reaction: reactTo(
+            CompanionSignals(
+              kcal: kcal,
+              kcalGoal: s.calorieGoal,
+              proteinG: p,
+              proteinGoal: s.proteinGoalG,
+              waterMl: waterMl,
+              waterGoal: s.waterGoalMl,
+              entriesToday: entries.length,
+              streak: ref.watch(streakProvider),
+              hour: DateTime.fromMillisecondsSinceEpoch(now).hour,
+              fastActive: fast != null,
+              fastProgress: fast == null ? 0 : (now - fast.startMillis) / (fast.targetHours * 3600000),
+            ),
+            name: ref.watch(companionProvider)?.name ?? 'Sprig',
+          ),
+        ),
       IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
@@ -162,11 +184,12 @@ class _Hero extends ConsumerWidget {
       decoration: BoxDecoration(
         gradient: context.bx.hero,
         borderRadius: BorderRadius.circular(32),
-        boxShadow: const [BoxShadow(color: Color(0x660B2E22), blurRadius: 30, offset: Offset(0, 12), spreadRadius: -10)],
+        boxShadow: const [BoxShadow(color: Color(0x55302545), blurRadius: 30, offset: Offset(0, 12), spreadRadius: -10)],
       ),
       child: Stack(children: [
+        const Positioned.fill(child: CustomPaint(painter: HeroScenery())),
         Positioned(right: -90, top: -90, child: _blob(220, Colors.white.withValues(alpha: 0.05))),
-        Positioned(left: -70, bottom: -70, child: _blob(180, const Color(0x14A3E635))),
+        Positioned(left: -70, bottom: -70, child: _blob(180, const Color(0x14F4D98A))),
         Padding(
           padding: const EdgeInsets.all(24),
           child: Column(children: [

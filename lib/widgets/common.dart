@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/theme.dart';
 import '../data/models.dart';
+import 'storybook.dart';
 
 const kPagePadding = EdgeInsets.fromLTRB(20, 8, 20, 120);
 
@@ -27,32 +28,46 @@ class PageList extends StatelessWidget {
       );
 }
 
-/// Elevated rounded card that lifts off the background with a soft, tinted shadow.
+/// Storybook panel: a warm parchment page with a soft inked border and a cosy shadow.
+/// With a [gradient] it becomes a painted scene (glow, rolling hills and sparkles behind the content).
 class BitelyCard extends StatelessWidget {
-  const BitelyCard({super.key, required this.child, this.onTap, this.padding = const EdgeInsets.all(20), this.radius = 24, this.color, this.gradient});
+  const BitelyCard({super.key, required this.child, this.onTap, this.padding = const EdgeInsets.all(20), this.radius = 26, this.color, this.gradient, this.scenery = true});
   final Widget child;
   final VoidCallback? onTap;
   final EdgeInsets padding;
   final double radius;
   final Color? color;
   final Gradient? gradient;
+  /// Paint hills and sparkles on gradient panels.
+  final bool scenery;
   @override
   Widget build(BuildContext context) {
     final bx = context.bx;
     final br = BorderRadius.circular(radius);
+    final painted = gradient != null;
     return Container(
       decoration: BoxDecoration(
         borderRadius: br,
-        color: gradient == null ? (color ?? context.cs.surface) : null,
+        color: painted ? null : (color ?? context.cs.surface),
         gradient: gradient,
-        border: bx.isDark && gradient == null ? Border.all(color: context.cs.outlineVariant) : null,
-        boxShadow: bx.isDark ? null : [BoxShadow(color: bx.cardShadow, blurRadius: 24, offset: const Offset(0, 8), spreadRadius: -6)],
+        border: painted
+            ? Border.all(color: Colors.white.withValues(alpha: bx.isDark ? 0.10 : 0.22), width: 1.2)
+            : Border.all(color: bx.cardBorder, width: 1.2),
+        boxShadow: [
+          BoxShadow(color: bx.cardShadow, blurRadius: 22, offset: const Offset(0, 10), spreadRadius: -8),
+          if (bx.isDark && painted) BoxShadow(color: bx.glow.withValues(alpha: 0.10), blurRadius: 30, spreadRadius: -6),
+        ],
       ),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: br,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+        child: InkWell(
+          onTap: onTap,
+          child: painted && scenery
+              ? CustomPaint(painter: HeroScenery(seed: radius.round() + padding.left.round()), child: Padding(padding: padding, child: child))
+              : Padding(padding: padding, child: child),
+        ),
       ),
     );
   }
@@ -65,7 +80,12 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 8, bottom: 2),
-        child: Row(children: [Expanded(child: Text(title, style: context.tt.titleLarge)), ?trailing]),
+        child: Row(children: [
+          Icon(Icons.eco_rounded, size: 18, color: context.cs.primary.withValues(alpha: 0.8)),
+          const SizedBox(width: 6),
+          Expanded(child: Text(title, style: context.tt.titleLarge)),
+          ?trailing,
+        ]),
       );
 }
 
@@ -82,6 +102,7 @@ class CircleIconButton extends StatelessWidget {
         decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: context.cs.surface,
+            border: Border.all(color: context.bx.cardBorder, width: 1.2),
             boxShadow: [BoxShadow(color: context.bx.cardShadow, blurRadius: 12, offset: const Offset(0, 4), spreadRadius: -4)]),
         child: Material(
           type: MaterialType.transparency,
@@ -124,7 +145,10 @@ class StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: context.cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(
+            color: context.cs.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: context.bx.cardBorder.withValues(alpha: 0.6))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             if (accent != null) ...[Dot(accent!, 8), const SizedBox(width: 6)],
@@ -187,9 +211,12 @@ class TintedIcon extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-            color: tint.withValues(alpha: 0.15),
+            gradient: RadialGradient(
+                center: const Alignment(-0.3, -0.4),
+                colors: [tint.withValues(alpha: 0.10), tint.withValues(alpha: 0.24)]),
+            border: Border.all(color: tint.withValues(alpha: 0.28)),
             shape: circle ? BoxShape.circle : BoxShape.rectangle,
-            borderRadius: circle ? null : BorderRadius.circular(size * 0.3)),
+            borderRadius: circle ? null : BorderRadius.circular(size * 0.36)),
         child: Icon(icon, size: size * 0.5, color: tint),
       );
 }
@@ -267,7 +294,10 @@ class InfoBanner extends StatelessWidget {
     final fg = content ?? context.cs.onTertiaryContainer;
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: container ?? context.cs.tertiaryContainer, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+          color: container ?? context.cs.tertiaryContainer,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: a.withValues(alpha: 0.22))),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
           width: 28,
@@ -355,7 +385,8 @@ class PillSegmented extends StatelessWidget {
         height: 48,
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-            color: context.bx.isDark ? context.cs.surfaceContainerHighest : context.cs.surfaceContainerHighest.withValues(alpha: 0.8),
+            color: context.bx.isDark ? context.cs.surfaceContainerHighest : context.cs.surfaceContainerHighest.withValues(alpha: 0.85),
+            border: Border.all(color: context.bx.cardBorder.withValues(alpha: 0.7)),
             borderRadius: BorderRadius.circular(24)),
         child: LayoutBuilder(builder: (context, c) {
           final w = c.maxWidth / options.length;
@@ -415,7 +446,10 @@ class GradientButton extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: gradient ?? Brushes.accent,
           borderRadius: BorderRadius.circular(26),
-          boxShadow: enabled ? const [BoxShadow(color: Color(0x5510B981), blurRadius: 16, offset: Offset(0, 6), spreadRadius: -4)] : null,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+          boxShadow: enabled
+              ? [BoxShadow(color: (gradient == null ? C.emerald600 : C.proGoldDeep).withValues(alpha: 0.35), blurRadius: 18, offset: const Offset(0, 7), spreadRadius: -5)]
+              : null,
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -711,7 +745,7 @@ class _LogoPainter extends CustomPainter {
     canvas.drawRect(
         Offset.zero & size,
         Paint()
-          ..shader = const LinearGradient(colors: [Color(0xFF10B981), Color(0xFF065F46)], begin: Alignment.topLeft, end: Alignment.bottomRight)
+          ..shader = const LinearGradient(colors: [Color(0xFF5E9BC8), Color(0xFF5FA067), Color(0xFF3B6F47)], begin: Alignment.topCenter, end: Alignment.bottomCenter)
               .createShader(Offset.zero & size));
     // Foreground viewport is 108 units; scale it up like the adaptive icon (×1.45 around the centre).
     final s = size.width / 108 * 1.45;
@@ -724,14 +758,14 @@ class _LogoPainter extends CustomPainter {
           ..cubicTo(54, 31, 60, 25, 69, 25)
           ..cubicTo(69, 34, 63, 40, 54, 40)
           ..close(),
-        Paint()..color = const Color(0xFFA3E635));
+        Paint()..color = const Color(0xFF9FD36F));
     canvas.drawPath(
         Path()
           ..moveTo(54, 40)
           ..cubicTo(54, 33, 49, 29, 42, 29)
           ..cubicTo(42, 36, 47, 40, 54, 40)
           ..close(),
-        Paint()..color = const Color(0xFFD9F99D));
+        Paint()..color = const Color(0xFFF4D98A));
     final bowl = Path()
       ..moveTo(30, 46)
       ..lineTo(78, 46)
@@ -741,8 +775,9 @@ class _LogoPainter extends CustomPainter {
       ..cubicTo(44, 77, 33, 69, 30, 54)
       ..cubicTo(29.5, 51, 30, 46, 30, 46)
       ..close();
-    canvas.drawPath(bowl, Paint()..color = Colors.white);
-    canvas.drawCircle(const Offset(76, 58.5), 4.5, Paint()..color = const Color(0xFF065F46));
+    canvas.drawPath(bowl, Paint()..color = const Color(0xFFFFF8E8));
+    canvas.drawCircle(const Offset(76, 58.5), 4.5, Paint()..color = const Color(0xFF3B6F47));
+    paintSparkle(canvas, const Offset(36, 30), 4.5, const Color(0xFFFFF1C9));
   }
 
   @override
