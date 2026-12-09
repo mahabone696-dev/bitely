@@ -1,0 +1,89 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/database.dart';
+import '../data/models.dart';
+import '../data/settings.dart';
+import '../services/auth.dart';
+import '../services/barcode.dart';
+import '../services/billing.dart';
+import '../services/food_ai.dart';
+import '../services/recipe_import.dart';
+
+/// Overridden in main() / tests once the database is open.
+final databaseProvider = Provider<AppDatabase>((ref) => throw UnimplementedError('databaseProvider not overridden'));
+final prefsProvider = Provider<SharedPreferences>((ref) => throw UnimplementedError('prefsProvider not overridden'));
+
+class SettingsController extends Notifier<UserSettings> {
+  @override
+  UserSettings build() => UserSettings.load(ref.watch(prefsProvider));
+
+  Future<void> update(UserSettings Function(UserSettings) transform) async {
+    final next = transform(state);
+    state = next;
+    await next.save(ref.read(prefsProvider));
+  }
+
+  Future<void> continueAsGuest() =>
+      update((s) => s.copyWith(isGuest: true, userId: -1, userName: 'Guest', userEmail: '', onboardingSeen: true));
+  Future<void> signOut() => update((s) => s.copyWith(isGuest: false, userId: -1, userName: '', userEmail: ''));
+  Future<void> startSession(UserAccount a) =>
+      update((s) => s.copyWith(userId: a.id, isGuest: false, userName: a.name, userEmail: a.email, onboardingSeen: true));
+}
+
+final settingsProvider = NotifierProvider<SettingsController, UserSettings>(SettingsController.new);
+final isProProvider = Provider<bool>((ref) => ref.watch(settingsProvider.select((s) => s.isPro)));
+
+// Repositories
+final foodRepoProvider = Provider((ref) => FoodRepository(ref.watch(databaseProvider)));
+final fastRepoProvider = Provider((ref) => FastRepository(ref.watch(databaseProvider)));
+final waterRepoProvider = Provider((ref) => WaterRepository(ref.watch(databaseProvider)));
+final weightRepoProvider = Provider((ref) => WeightRepository(ref.watch(databaseProvider)));
+final recipeRepoProvider = Provider((ref) => RecipeRepository(ref.watch(databaseProvider)));
+final planRepoProvider = Provider((ref) => MealPlanRepository(ref.watch(databaseProvider)));
+final userRepoProvider = Provider((ref) => UserRepository(ref.watch(databaseProvider)));
+
+// Services
+final authProvider = Provider((ref) =>
+    AuthService(ref.watch(userRepoProvider), (a) => ref.read(settingsProvider.notifier).startSession(a)));
+
+/// Swap MockBillingService for a real in_app_purchase implementation here (see services/billing.dart).
+final billingProvider = Provider<BillingService>((ref) => MockBillingService(
+    () => ref.read(settingsProvider), (t) => ref.read(settingsProvider.notifier).update(t)));
+
+final mockEstimatorProvider = Provider((ref) => MockFoodEstimator());
+
+/// Real vision model when configured (key or self-hosted base URL), otherwise the offline demo mock.
+final estimatorProvider = Provider<FoodEstimator>((ref) {
+  final s = ref.watch(settingsProvider);
+  if (!s.aiConfigured) return ref.watch(mockEstimatorProvider);
+  return RemoteFoodEstimator(baseUrl: s.aiBaseUrl, model: s.aiModel, apiKey: s.aiApiKey);
+});
+final barcodeProvider = Provider((ref) => BarcodeLookup());
+final recipeImporterProvider = Provider((ref) => RecipeImporter());
+
+// Live queries
+final todayProvider = Provider<int>((ref) => todayEpochDay());
+final entriesForDayProvider =
+    StreamProvider.family<List<FoodEntry>, int>((ref, day) => ref.watch(foodRepoProvider).entriesForDay(day));
+final recentEntriesProvider = StreamProvider<List<FoodEntry>>((ref) => ref.watch(foodRepoProvider).recentEntries());
+final dailyTotalsProvider = StreamProvider<List<DayTotals>>((ref) => ref.watch(foodRepoProvider).dailyTotals());
+final recentFoodsProvider = StreamProvider<List<FoodEntry>>((ref) => ref.watch(foodRepoProvider).recentFoods());
+final activeFastProvider = StreamProvider<FastSession?>((ref) => ref.watch(fastRepoProvider).active());
+final completedFastsProvider = StreamProvider<List<FastSession>>((ref) => ref.watch(fastRepoProvider).completed());
+final waterForDayProvider =
+    StreamProvider.family<List<WaterLog>, int>((ref, day) => ref.watch(waterRepoProvider).forDay(day));
+final waterTotalsProvider =
+    StreamProvider.family<List<DayWater>, int>((ref, from) => ref.watch(waterRepoProvider).dailyTotals(from));
+final weightsProvider = StreamProvider<List<WeightEntry>>((ref) => ref.watch(weightRepoProvider).all());
+final recipesProvider = StreamProvider<List<RecipeWithIngredients>>((ref) => ref.watch(recipeRepoProvider).all());
+final recipeProvider =
+    StreamProvider.family<RecipeWithIngredients?, int>((ref, id) => ref.watch(recipeRepoProvider).byId(id));
+final planRangeProvider = StreamProvider.family<List<MealPlanItem>, (int, int)>(
+    (ref, r) => ref.watch(planRepoProvider).range(r.$1, r.$2));
+
+/// Wall-clock ticker for live timers (fasting). Overridable in tests.
+final nowProvider = StreamProvider<int>((ref) async* {
+  yield DateTime.now().millisecondsSinceEpoch;
+  yield* Stream.periodic(const Duration(seconds: 1), (_) => DateTime.now().millisecondsSinceEpoch);
+});

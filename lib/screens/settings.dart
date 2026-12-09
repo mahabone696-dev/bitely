@@ -1,0 +1,337 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/format.dart';
+import '../core/theme.dart';
+import '../data/settings.dart';
+import '../services/csv_export.dart';
+import '../services/goal_calculator.dart';
+import '../state/providers.dart';
+import '../widgets/common.dart';
+import '../widgets/pro.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsState();
+}
+
+class _SettingsState extends ConsumerState<SettingsScreen> {
+  String? exportMessage;
+  bool exporting = false;
+
+  Future<void> _export() async {
+    setState(() => exporting = true);
+    try {
+      final rows = await ref.read(foodRepoProvider).all();
+      final n = await exportAndShare(rows);
+      setState(() => exportMessage = 'Exported $n entries');
+    } catch (e) {
+      setState(() => exportMessage = 'Export failed: $e');
+    } finally {
+      if (mounted) setState(() => exporting = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    await ref.read(settingsProvider.notifier).signOut();
+    if (mounted) context.go('/auth?mode=signin');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(settingsProvider);
+    final ctl = ref.read(settingsProvider.notifier);
+    return Scaffold(
+      body: PageList(gap: 16, padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+        ScreenHeader(eyebrow: 'Personalise Bitely', title: 'Settings', onBack: () => context.pop()),
+        // ---- Account
+        BitelyCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(gradient: Brushes.accent, shape: BoxShape.circle),
+                child: Text(s.userName.isEmpty ? 'G' : s.userName.characters.first.toUpperCase(),
+                    style: context.tt.titleLarge?.copyWith(color: Colors.white)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(
+                        child: Text(s.isGuest ? 'Guest' : (s.userName.isEmpty ? 'Bitely user' : s.userName),
+                            style: context.tt.titleMedium, overflow: TextOverflow.ellipsis)),
+                    if (s.isPro) ...[const SizedBox(width: 8), const ProBadge(locked: false)],
+                  ]),
+                  Text(s.isGuest ? 'Not signed in · data stays on this device' : s.userEmail,
+                      style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: s.isGuest
+                  ? GradientButton('Create an account', onPressed: () => context.push('/auth?mode=signup'))
+                  : SecondaryButton('Sign out', onPressed: _signOut),
+            ),
+          ]),
+        ),
+        // ---- Subscription
+        if (s.isPro)
+          BitelyCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _CardTitle(Icons.workspace_premium_rounded, C.proGoldDeep, 'Bitely Pro', _proStatus(s)),
+              const SizedBox(height: 12),
+              Text('Test build: this unlock is simulated locally. Real subscriptions will be managed by Google Play / the App Store.',
+                  style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+              const SizedBox(height: 12),
+              SizedBox(
+                  width: double.infinity,
+                  child: SecondaryButton('End simulated subscription', onPressed: () => ref.read(billingProvider).cancel())),
+            ]),
+          )
+        else
+          ProUpsellCard(
+              title: 'Unlock Bitely Pro',
+              text: 'Unlimited recipes, full-week plans, 30-day insights, custom macros and export.',
+              onTap: () => openPaywall(context, 'settings')),
+        // ---- Goals
+        BitelyCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _CardTitle(Icons.track_changes_rounded, context.cs.primary, 'Goals & body profile',
+                s.goalsConfigured ? _profileLine(s) : 'Not set up yet — using default targets'),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(flex: 13, child: _GoalChip('Calories', thousands(s.calorieGoal), 'kcal', context.cs.primary)),
+              const SizedBox(width: 8),
+              Expanded(flex: 10, child: _GoalChip('Protein', '${s.proteinGoalG}', 'g', C.protein)),
+              const SizedBox(width: 8),
+              Expanded(flex: 10, child: _GoalChip('Carbs', '${s.carbsGoalG}', 'g', C.carbs)),
+              const SizedBox(width: 8),
+              Expanded(flex: 10, child: _GoalChip('Fat', '${s.fatGoalG}', 'g', C.fat)),
+            ]),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: GradientButton(s.goalsConfigured ? 'Recalculate my targets' : 'Set up my body goal',
+                  onPressed: () => context.push('/goals?edit=true')),
+            ),
+            const SizedBox(height: 14),
+            if (s.isPro) ...[
+              Text('Fine-tune by hand', style: context.tt.titleSmall),
+              const SizedBox(height: 10),
+              _IntField('Calories', s.calorieGoal, 'kcal', (v) => ctl.update((x) => x.copyWith(calorieGoal: v))),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(child: _IntField('Protein', s.proteinGoalG, 'g', (v) => ctl.update((x) => x.copyWith(proteinGoalG: v)), C.protein)),
+                const SizedBox(width: 8),
+                Expanded(child: _IntField('Carbs', s.carbsGoalG, 'g', (v) => ctl.update((x) => x.copyWith(carbsGoalG: v)), C.carbs)),
+                const SizedBox(width: 8),
+                Expanded(child: _IntField('Fat', s.fatGoalG, 'g', (v) => ctl.update((x) => x.copyWith(fatGoalG: v)), C.fat)),
+              ]),
+            ] else
+              ProLockRow(title: 'Custom macro targets', text: 'Edit calories and macros by hand', onTap: () => openPaywall(context, 'macros')),
+          ]),
+        ),
+        // ---- Data
+        BitelyCard(
+          onTap: exporting ? null : () => s.isPro ? _export() : openPaywall(context, 'export'),
+          child: Row(children: [
+            const TintedIcon(Icons.ios_share_rounded, C.weight),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Export food log', style: context.tt.titleMedium),
+                Text(exporting ? 'Preparing CSV…' : (exportMessage ?? 'Download every entry as a CSV file'),
+                    style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+              ]),
+            ),
+            if (!s.isPro) const ProBadge(),
+          ]),
+        ),
+        // ---- AI
+        BitelyCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _CardTitle(Icons.auto_awesome_rounded, context.cs.tertiary, 'AI photo estimates', 'Connect a vision model'),
+            const SizedBox(height: 12),
+            _StatusPill(s.aiConfigured, s.aiModel),
+            const SizedBox(height: 16),
+            _TextSetting(
+                label: 'API base URL',
+                initial: s.aiBaseUrl,
+                keyboardType: TextInputType.url,
+                onChanged: (v) => ctl.update((x) => x.copyWith(aiBaseUrl: v.trim()))),
+            const SizedBox(height: 12),
+            _TextSetting(label: 'Vision model', initial: s.aiModel, onChanged: (v) => ctl.update((x) => x.copyWith(aiModel: v.trim()))),
+            const SizedBox(height: 12),
+            _TextSetting(
+                label: 'API key (stays on this device)',
+                initial: s.aiApiKey,
+                obscure: true,
+                onChanged: (v) => ctl.update((x) => x.copyWith(aiApiKey: v.trim()))),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+              decoration: BoxDecoration(color: context.cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(16)),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Always use demo mock', style: context.tt.titleSmall),
+                    Text('Ignore the key and use offline sample estimates',
+                        style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+                  ]),
+                ),
+                Switch(value: s.forceMock, onChanged: (v) => ctl.update((x) => x.copyWith(forceMock: v))),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            Text('Shipping to users? Point the base URL at your own backend that holds the key, instead of storing a key on the phone.',
+                style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Text('Bitely 0.1.0 (Flutter) · Nutrition values are estimates, not medical advice.',
+              style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
+        ),
+      ]),
+    );
+  }
+
+  String _proStatus(UserSettings s) {
+    final name = s.proPlan.contains('annual') ? 'Annual plan' : 'Monthly plan';
+    if (s.trialEndsMillis > DateTime.now().millisecondsSinceEpoch) {
+      return '$name · free trial until ${DateFormat('d MMM').format(DateTime.fromMillisecondsSinceEpoch(s.trialEndsMillis))}';
+    }
+    return '$name · active';
+  }
+
+  String _profileLine(UserSettings s) {
+    final age = DateTime.now().year - s.birthYear;
+    String kg(double v) => s.imperial ? '${GoalCalculator.kgToLb(v).round()} lb' : '${v % 1 == 0 ? v.toInt() : v.toStringAsFixed(1)} kg';
+    final dir = GoalDirection.of(s.direction);
+    final goal = dir == GoalDirection.maintain ? 'maintain' : '${kg(s.weightKg)} → ${kg(s.weightGoalKg)}';
+    return '$age yrs · ${s.heightCm.round()} cm · $goal · ${ActivityLevel.values[s.activity.clamp(0, 4)].label.toLowerCase()}';
+  }
+}
+
+class _CardTitle extends StatelessWidget {
+  const _CardTitle(this.icon, this.tint, this.title, this.subtitle);
+  final IconData icon;
+  final Color tint;
+  final String title, subtitle;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        TintedIcon(icon, tint),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: context.tt.titleMedium),
+            Text(subtitle, style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+          ]),
+        ),
+      ]);
+}
+
+class _GoalChip extends StatelessWidget {
+  const _GoalChip(this.label, this.value, this.unit, this.color);
+  final String label, value, unit;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(16)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: context.tt.labelSmall?.copyWith(color: color), maxLines: 1),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: ValueUnit(value, unit)),
+        ]),
+      );
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill(this.connected, this.model);
+  final bool connected;
+  final String model;
+  @override
+  Widget build(BuildContext context) {
+    final c = connected ? context.cs.primary : context.cs.tertiary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Dot(c, 8),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(connected ? 'Connected · $model' : 'Demo mode · no AI connected',
+              style: context.tt.labelLarge?.copyWith(color: c), overflow: TextOverflow.ellipsis),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Text field that owns its controller and pushes every change to settings.
+class _TextSetting extends StatefulWidget {
+  const _TextSetting({required this.label, required this.initial, required this.onChanged, this.obscure = false, this.keyboardType});
+  final String label, initial;
+  final ValueChanged<String> onChanged;
+  final bool obscure;
+  final TextInputType? keyboardType;
+  @override
+  State<_TextSetting> createState() => _TextSettingState();
+}
+
+class _TextSettingState extends State<_TextSetting> {
+  late final c = TextEditingController(text: widget.initial);
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => BitelyTextField(
+      controller: c, label: widget.label, obscure: widget.obscure, keyboardType: widget.keyboardType, onChanged: widget.onChanged);
+}
+
+class _IntField extends StatefulWidget {
+  const _IntField(this.label, this.value, this.suffix, this.onChanged, [this.accent]);
+  final String label, suffix;
+  final int value;
+  final ValueChanged<int> onChanged;
+  final Color? accent;
+  @override
+  State<_IntField> createState() => _IntFieldState();
+}
+
+class _IntFieldState extends State<_IntField> {
+  late final c = TextEditingController(text: widget.value == 0 ? '' : '${widget.value}');
+  @override
+  void didUpdateWidget(_IntField old) {
+    super.didUpdateWidget(old);
+    final cur = int.tryParse(c.text) ?? 0;
+    if (cur != widget.value) c.text = widget.value == 0 ? '' : '${widget.value}';
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => BitelyTextField(
+        controller: c,
+        label: widget.label,
+        suffix: widget.suffix,
+        accent: widget.accent,
+        digitsOnly: true,
+        onChanged: (v) => widget.onChanged(int.tryParse(v.length > 5 ? v.substring(0, 5) : v) ?? 0),
+      );
+}

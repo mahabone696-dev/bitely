@@ -1,0 +1,19 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'core/router.dart';
+import 'core/theme.dart';
+
+class BitelyApp extends ConsumerWidget {
+  const BitelyApp({super.key, this.themeMode = ThemeMode.system});
+  final ThemeMode themeMode;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
+        title: 'Bitely',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: themeMode,
+        routerConfig: ref.watch(routerProvider),
+      );
+}
