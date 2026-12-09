@@ -193,6 +193,27 @@ void main() {
       final l = (((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255)) / 3;
       expect(l, greaterThan(150)); // light pastel
     });
+    test('13 presets: nine fantasy heroes first, then four spirits, each with a personality', () {
+      final order = CompanionSpecies.pickerOrder;
+      expect(order.map((e) => e.name), [
+        'knight', 'mage', 'ranger', 'healer', 'god', 'goddess', 'demon', 'elfRanger', 'elfMystic', //
+        'sprig', 'puff', 'nib', 'glim',
+      ]);
+      for (final sp in order) {
+        expect(sp.asset, startsWith('assets/art/companion_'));
+      }
+      CompanionSignals hit() => const CompanionSignals(kcal: 1950, kcalGoal: 2000, proteinG: 0, proteinGoal: 120, waterMl: 0,
+          waterGoal: 2500, entriesToday: 2, streak: 0, hour: 12);
+      final lines = {for (final sp in order) sp: reactTo(hit(), species: sp).line};
+      expect(lines.values.toSet().length, 10); // 9 hero voices + shared spirit voice
+      for (final sp in order) {
+        expect(reactTo(hit(), species: sp).mood, CompanionMood.goalHit);
+      }
+      expect(reactTo(const CompanionSignals(kcal: 1950, kcalGoal: 2000, proteinG: 0, proteinGoal: 120, waterMl: 0, waterGoal: 2500,
+          entriesToday: 2, streak: 4, hour: 12), species: CompanionSpecies.knight).line, contains('4 days'));
+      expect(loggedLine('Lunch', CompanionSpecies.mage), startsWith('Lunch logged.'));
+      expect(Companion.preset(CompanionSpecies.ranger).source, CompanionSource.preset);
+    });
     test('store persists across loads', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -200,6 +221,7 @@ void main() {
       expect(store.load(), isNull);
       await store.save(const Companion(
           name: 'Nib', species: CompanionSpecies.nib, bodyColor: 0xFFE8C9A0, source: CompanionSource.demo, createdAtMillis: 5));
+      expect(CompanionStore(prefs).load()!.source, CompanionSource.demo);
       final back = CompanionStore(prefs).load()!;
       expect(back.name, 'Nib');
       expect(back.species, CompanionSpecies.nib);

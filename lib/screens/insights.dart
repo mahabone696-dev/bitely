@@ -48,7 +48,7 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
         if (s.isPro && companion != null)
           CompanionCard(
             companion: companion,
-            reaction: reactToStreak(streak: d.streak, onTargetDays: d.daysOnTarget, days: d.loggedDays, name: companion.name),
+            reaction: reactToStreak(streak: d.streak, onTargetDays: d.daysOnTarget, days: d.loggedDays, name: companion.name, species: companion.species),
             onTap: () => context.push('/more/companion'),
           ),
         PillSegmented(

@@ -59,7 +59,7 @@ class _CompanionAvatarState extends State<CompanionAvatar> with SingleTickerProv
             return Stack(clipBehavior: Clip.none, children: [
               Positioned.fill(
                 child: portrait == null
-                    ? CustomPaint(painter: CompanionPainter(c.species, Color(c.bodyColor), widget.mood, bounce, t))
+                    ? _PresetArt(species: c.species, glow: Color(c.bodyColor), mood: widget.mood, bounce: bounce)
                     : _Portrait(path: portrait, bounce: bounce),
               ),
               Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _MoodFx(widget.mood, t)))),
@@ -92,171 +92,74 @@ class _Portrait extends StatelessWidget {
       );
 }
 
-/// Draws the four ORIGINAL Bitely spirits in a 100×100 space. Pure vector code, no external artwork.
-class CompanionPainter extends CustomPainter {
-  CompanionPainter(this.species, this.body, this.mood, [this.bounce = 0, this.t = 0]);
+/// A preset companion's hand-painted cut-out, with a soft aura, ground shadow and a mood pose
+/// (bounce for cheers, a little tilt for nudges, a sleepy lean).
+class _PresetArt extends StatelessWidget {
+  const _PresetArt({required this.species, required this.glow, required this.mood, required this.bounce});
   final CompanionSpecies species;
-  final Color body;
+  final Color glow;
   final CompanionMood mood;
-  final double bounce, t;
-
-  static const _ink = Color(0xFF3B2F24);
-
+  final double bounce;
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / 100, size.height / 100);
-    // Ground shadow.
-    canvas.drawOval(Rect.fromCenter(center: const Offset(50, 93), width: 54 - bounce * 120, height: 8),
-        Paint()..color = Colors.black.withValues(alpha: 0.12));
-    canvas.translate(0, bounce * 100);
-    final up = mood == CompanionMood.cheer || mood == CompanionMood.celebrate || mood == CompanionMood.goalHit;
-    final shade = Color.lerp(body, _ink, 0.22)!;
-    final light = Color.lerp(body, Colors.white, 0.45)!;
-    Paint fill(Rect r) => Paint()
-      ..shader = RadialGradient(center: const Alignment(-0.35, -0.45), colors: [light, body, shade], stops: const [0, 0.55, 1])
-          .createShader(r);
-
-    var faceY = 62.0;
-    switch (species) {
-      case CompanionSpecies.sprig:
-        _arms(canvas, shade, up, 64);
-        final r = Rect.fromCenter(center: const Offset(50, 62), width: 64, height: 56);
-        canvas.drawOval(r, fill(r));
-        // stem + two leaves
-        canvas.drawLine(const Offset(50, 35), const Offset(50, 26), Paint()
-          ..color = const Color(0xFF4A8A4F)
-          ..strokeWidth = 2.6
-          ..strokeCap = StrokeCap.round);
-        canvas.drawPath(_leaf(const Offset(50, 27), 14, -0.6), Paint()..color = const Color(0xFF7DBB6A));
-        canvas.drawPath(_leaf(const Offset(50, 27), 11, math.pi + 0.5), Paint()..color = const Color(0xFFA9D98C));
-      case CompanionSpecies.puff:
-        final cloud = Color.lerp(body, Colors.white, 0.55)!;
-        _arms(canvas, Color.lerp(cloud, _ink, 0.12)!, up, 66);
-        final r = Rect.fromCenter(center: const Offset(50, 62), width: 74, height: 50);
-        final p = Paint()
-          ..shader = RadialGradient(center: const Alignment(-0.3, -0.5), colors: [Colors.white, cloud, Color.lerp(cloud, body, 0.6)!])
-              .createShader(r);
-        final path = Path()
-          ..addOval(Rect.fromCircle(center: const Offset(34, 66), radius: 16))
-          ..addOval(Rect.fromCircle(center: const Offset(50, 54), radius: 21))
-          ..addOval(Rect.fromCircle(center: const Offset(66, 64), radius: 17))
-          ..addOval(Rect.fromCircle(center: const Offset(50, 70), radius: 17));
-        canvas.drawPath(path, p);
-        faceY = 60;
-      case CompanionSpecies.nib:
-        _arms(canvas, shade, up, 68);
-        final r = Rect.fromCenter(center: const Offset(50, 64), width: 54, height: 54);
-        canvas.drawOval(r, fill(r));
-        final cap = Path()
-          ..moveTo(22, 52)
-          ..cubicTo(22, 30, 78, 30, 78, 52)
-          ..quadraticBezierTo(50, 58, 22, 52)
-          ..close();
-        canvas.drawPath(cap, Paint()..color = const Color(0xFF9A6B3F));
-        final dot = Paint()..color = const Color(0xFF7A5230);
-        for (final o in const [Offset(36, 44), Offset(46, 40), Offset(56, 40), Offset(65, 45), Offset(42, 48), Offset(58, 48)]) {
-          canvas.drawCircle(o, 1.4, dot);
-        }
-        canvas.drawLine(const Offset(50, 35), const Offset(53, 27), Paint()
-          ..color = const Color(0xFF7A5230)
-          ..strokeWidth = 3
-          ..strokeCap = StrokeCap.round);
-        faceY = 67;
-      case CompanionSpecies.glim:
-        final glowR = Rect.fromCircle(center: const Offset(50, 62), radius: 44);
-        canvas.drawCircle(const Offset(50, 62), 44, Paint()
-          ..shader = RadialGradient(colors: [C.lamp.withValues(alpha: 0.45 + 0.1 * math.sin(t * math.pi * 2)), C.lamp.withValues(alpha: 0)])
-              .createShader(glowR));
-        _arms(canvas, shade, up, 68);
-        final flame = Path()
-          ..moveTo(50, 18)
-          ..cubicTo(60, 34, 78, 46, 76, 64)
-          ..cubicTo(74, 82, 26, 82, 24, 64)
-          ..cubicTo(22, 46, 40, 34, 50, 18)
-          ..close();
-        final r = Rect.fromLTWH(24, 18, 52, 64);
-        canvas.drawPath(
-            flame,
-            Paint()
-              ..shader = RadialGradient(center: const Alignment(0, 0.3), colors: [const Color(0xFFFFF4CF), C.lamp, body], stops: const [0, 0.45, 1])
-                  .createShader(r));
-        faceY = 62;
-    }
-    _face(canvas, faceY);
-    canvas.restore();
-  }
-
-  void _arms(Canvas canvas, Color c, bool up, double y) {
-    final p = Paint()..color = c;
-    final dy = up ? -16.0 : 0.0;
-    canvas.drawOval(Rect.fromCenter(center: Offset(17, y + dy), width: 12, height: 16), p);
-    canvas.drawOval(Rect.fromCenter(center: Offset(83, y + (mood == CompanionMood.nudge ? -10 : dy)), width: 12, height: 16), p);
-  }
-
-  Path _leaf(Offset base, double len, double angle) {
-    final tip = base + Offset(math.cos(angle), math.sin(angle)) * len;
-    final n = Offset(-math.sin(angle), math.cos(angle)) * len * 0.35;
-    final mid = Offset.lerp(base, tip, 0.5)!;
-    return Path()
-      ..moveTo(base.dx, base.dy)
-      ..quadraticBezierTo((mid + n).dx, (mid + n).dy, tip.dx, tip.dy)
-      ..quadraticBezierTo((mid - n).dx, (mid - n).dy, base.dx, base.dy)
-      ..close();
-  }
-
-  void _face(Canvas canvas, double y) {
-    final ink = Paint()..color = _ink;
-    final stroke = Paint()
-      ..color = _ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round;
-    // Blush.
-    final blush = Paint()..color = const Color(0xFFF29AA6).withValues(alpha: 0.55);
-    canvas.drawOval(Rect.fromCenter(center: Offset(34, y + 7), width: 9, height: 5), blush);
-    canvas.drawOval(Rect.fromCenter(center: Offset(66, y + 7), width: 9, height: 5), blush);
-    const lx = 41.0, rx = 59.0;
-    switch (mood) {
-      case CompanionMood.cheer || CompanionMood.celebrate:
-        for (final x in [lx, rx]) {
-          canvas.drawArc(Rect.fromCenter(center: Offset(x, y + 1), width: 9, height: 8), math.pi, math.pi, false, stroke);
-        }
-        canvas.drawPath(
-            Path()
-              ..moveTo(44, y + 8)
-              ..quadraticBezierTo(50, y + 17, 56, y + 8)
-              ..close(),
-            Paint()..color = const Color(0xFF8A3B32));
-      case CompanionMood.goalHit:
-        for (final x in [lx, rx]) {
-          canvas.drawCircle(Offset(x, y), 3.8, ink);
-          canvas.drawCircle(Offset(x - 1.2, y - 1.4), 1.6, Paint()..color = Colors.white);
-          canvas.drawCircle(Offset(x + 1.4, y + 1.2), 0.8, Paint()..color = Colors.white);
-        }
-        canvas.drawArc(Rect.fromCenter(center: Offset(50, y + 7), width: 12, height: 9), 0.15, math.pi - 0.3, false, stroke);
-      case CompanionMood.sleepy:
-        for (final x in [lx, rx]) {
-          canvas.drawArc(Rect.fromCenter(center: Offset(x, y - 1), width: 9, height: 6), 0.2, math.pi - 0.4, false, stroke);
-        }
-        canvas.drawOval(Rect.fromCenter(center: Offset(50, y + 9), width: 4, height: 3), ink);
-      case CompanionMood.nudge:
-        for (final x in [lx, rx]) {
-          canvas.drawCircle(Offset(x + 1.2, y), 3.2, ink);
-          canvas.drawCircle(Offset(x + 0.2, y - 1.2), 1.2, Paint()..color = Colors.white);
-        }
-        canvas.drawLine(Offset(46, y + 9), Offset(54, y + 8), stroke);
-      case CompanionMood.idle:
-        for (final x in [lx, rx]) {
-          canvas.drawCircle(Offset(x, y), 3.3, ink);
-          canvas.drawCircle(Offset(x - 1, y - 1.2), 1.3, Paint()..color = Colors.white);
-        }
-        canvas.drawArc(Rect.fromCenter(center: Offset(50, y + 6), width: 9, height: 7), 0.2, math.pi - 0.4, false, stroke);
-    }
-  }
-
-  @override
-  bool shouldRepaint(CompanionPainter o) => o.species != species || o.body != body || o.mood != mood || o.bounce != bounce || o.t != t;
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final d = box.maxWidth;
+        final tilt = switch (mood) {
+          CompanionMood.nudge => 0.06,
+          CompanionMood.sleepy => -0.08,
+          _ => 0.0,
+        };
+        return Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+          // Aura.
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [
+                  Color.lerp(glow, context.bx.glow, 0.5)!.withValues(alpha: mood == CompanionMood.sleepy ? 0.25 : 0.55),
+                  glow.withValues(alpha: 0),
+                ], stops: const [0.2, 1]),
+              ),
+            ),
+          ),
+          // Ground shadow.
+          Positioned(
+            bottom: d * 0.02,
+            child: Container(
+              width: d * (0.5 + bounce * 1.5),
+              height: d * 0.07,
+              decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(d), color: Colors.black.withValues(alpha: 0.13)),
+            ),
+          ),
+          Positioned.fill(
+            child: Transform.translate(
+              offset: Offset(0, bounce * d),
+              child: Transform.rotate(
+                angle: tilt,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(d * 0.06, d * 0.02, d * 0.06, d * 0.06),
+                  child: Opacity(
+                    opacity: mood == CompanionMood.sleepy ? 0.85 : 1,
+                    // Heroes are tall full-body paintings: small avatars show them from the waist up, the big stage shows all.
+                    child: species.isHuman && d < 140
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.vertical(bottom: Radius.circular(d * 0.3)),
+                            child: Image.asset(species.asset,
+                                fit: BoxFit.fitWidth,
+                                alignment: Alignment.topCenter,
+                                filterQuality: FilterQuality.medium,
+                                gaplessPlayback: true,
+                                semanticLabel: species.label),
+                          )
+                        : Image.asset(species.asset,
+                            fit: BoxFit.contain, filterQuality: FilterQuality.medium, gaplessPlayback: true, semanticLabel: species.label),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]);
+      });
 }
 
 /// Sparkles, confetti, "zz" or a thought bubble around the companion.
@@ -376,8 +279,7 @@ class CompanionSlot extends ConsumerWidget {
     if (isPro && c != null) {
       return CompanionCard(companion: c, reaction: reaction, onTap: () => context.push('/more/companion'));
     }
-    final preview = Companion(
-        name: 'Sprig', species: CompanionSpecies.sprig, bodyColor: 0xFFB9DFA0, source: CompanionSource.demo, createdAtMillis: 0);
+    final preview = Companion.preset(CompanionSpecies.knight);
     return BitelyCard(
       onTap: () => isPro ? context.push('/more/companion') : openPaywall(context, 'companion'),
       padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),

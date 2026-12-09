@@ -52,7 +52,7 @@ holds the key, so no key ships inside the app.
 | Pro | Paywall (annual $29.99 with a 7-day trial, monthly $4.99). Gating: 3 free recipes, 3 free plan days, 30-day insights, macro adherence, custom macros, CSV export. |
 | Export | CSV (`date,meal,name,serving,calories,protein_g,carbs_g,fat_g,source`) through the system share sheet. |
 | Theme | **Storybook** style. Light mode is a painted dawn-meadow backdrop (sky gradient, clouds, rolling hills, paper grain, vignette), with parchment panels in warm inked borders and painted hero scenes with hills and sparkles. Calorie, water and fasting progress use a glowing **orb** with an aura arc, a potion-style fill and a twinkle at the tip. Dark mode is **night / starlight**: a twilight sky with a moon, stars and lamp-glow accents. Floating parchment pill nav plus a "+" log button. |
-| Companion (Pro) | Take a selfie and get an original storybook companion, saved on the device (re-generate, rename or pick a spirit any time). It appears on Today, in Insights and in "logged!" toasts. A small state machine (`reactTo` in `services/companion.dart`) maps today's progress to a mood and a line: sleepy, idle, cheer, goal hit, celebrate (streaks and multiple goals) and gentle nudges (no meal yet, low water, over target). |
+| Companion (Pro) | Take a selfie and get an original storybook companion, saved on the device (re-generate, rename or pick a preset any time). It appears on Today, in Insights and in "logged!" toasts. A small state machine (`reactTo` in `services/companion.dart`) maps today's progress to a mood and a line: sleepy, idle, cheer, goal hit, celebrate (streaks and multiple goals) and gentle nudges (no meal yet, low water, over target). |
 
 ## Free vs Pro
 
@@ -67,6 +67,26 @@ holds the key, so no key ships inside the app.
 | CSV export | – | ✓ |
 | **Companion** (selfie → storybook buddy that reacts to your goals) | Teaser only | ✓ |
 
+## Companion roster
+
+13 original painted presets (`assets/art/companion_*.png`, background-removed, trimmed, 256-colour PNGs), shown in the picker
+heroes first, then spirits. Each has its own voice for every reaction (same trigger logic in `reactTo`):
+
+| Heroes | | Spirits | |
+|---|---|---|---|
+| Knight | steady, encouraging | Sprig | leafy meadow sprite |
+| Mage | wise, playful | Puff | drifting cloud spirit |
+| Ranger | nimble, outdoorsy (streaks/activity) | Nib | brave little acorn |
+| Healer | gentle, caring (rest/recovery) | Glim | lantern wisp |
+| God | noble, uplifting | | |
+| Goddess | radiant, nurturing | | |
+| Demon | mischievous, tough-love (friendly) | | |
+| Elf Ranger | calm, graceful | | |
+| Elf Mystic | serene, wise | | |
+
+The painted backgrounds are `assets/art/bg_day.jpg` (light) and `assets/art/bg_night.jpg` (night), behind every screen with a soft scrim.
+Art sources are in `art_source/`; `tool/cutout_union.py` + `tool/shrink_png.py` regenerate the cutouts.
+
 ## What is mocked (clearly labelled in the UI)
 
 * **AI photo estimates**: by default a deterministic **DEMO MOCK** (`MockFoodEstimator`). The same photo always gives the
@@ -74,8 +94,8 @@ holds the key, so no key ships inside the app.
   `RemoteFoodEstimator` (an OpenAI-compatible `/chat/completions` call with a base64 image) is wired in and used as soon as a
   base URL and key are configured and "Always use demo mock" is off.
 * **Companion generation**: the default is an on-device **DEMO** (`MockCompanionGenerator`), badged "Demo" everywhere.
-  It picks one of four **original** Bitely spirits (Sprig, Puff, Nib, Glim), all drawn in code in `widgets/companion.dart`,
-  from the photo's checksum, and tints it with a pastel version of the photo's average colour. The selfie isn't uploaded or kept.
+  It picks one of the 13 **original** preset companions from the photo's checksum and tints its glow with a pastel version of
+  the photo's average colour. The selfie isn't uploaded or kept.
   `RemoteCompanionGenerator` (an OpenAI-compatible `POST {base}/images/edits` call with the selfie, default model `gpt-image-1`,
   that reads `b64_json` or `url`) is wired in. It only runs when an AI base URL and key are set in **Settings → AI**
   and "Always use demo mock" is off. No key is bundled, and the build never calls a paid API.

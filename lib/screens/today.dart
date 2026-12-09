@@ -77,6 +77,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
               fastProgress: fast == null ? 0 : (now - fast.startMillis) / (fast.targetHours * 3600000),
             ),
             name: ref.watch(companionProvider)?.name ?? 'Sprig',
+            species: ref.watch(companionProvider)?.species ?? CompanionSpecies.sprig,
           ),
         ),
       IntrinsicHeight(

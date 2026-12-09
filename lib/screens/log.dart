@@ -178,7 +178,7 @@ class _LogState extends ConsumerState<LogScreen> {
           photoPath: thumb,
         ));
     if (!mounted) return;
-    showCompanionSnack(context, ref, 'Saved to ${meal.label}', loggedLine(meal.label));
+    showCompanionSnack(context, ref, 'Saved to ${meal.label}', loggedLine(meal.label, ref.read(companionProvider)?.species ?? CompanionSpecies.sprig));
     context.canPop() ? context.pop() : context.go('/today');
   }
 

@@ -98,13 +98,31 @@ UserSettings _user({bool pro = false}) => UserSettings(
       trialEndsMillis: pro ? DateTime.now().add(const Duration(days: 7)).millisecondsSinceEpoch : 0,
     );
 
+/// The fasting screens show a live elapsed timer, so allow a tiny pixel drift (<0.5%).
+class _TolerantComparator extends LocalFileComparator {
+  _TolerantComparator(super.testFile);
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final result = await GoldenFileComparator.compareLists(imageBytes, await getGoldenBytes(golden));
+    if (result.passed || result.diffPercent < 0.005) return true;
+    final error = await generateFailureOutput(result, golden, basedir);
+    throw FlutterError(error);
+  }
+}
+
 void main() {
   sqfliteFfiInit();
   setUpAll(_loadFonts);
+  setUpAll(() {
+    final current = goldenFileComparator;
+    if (current is LocalFileComparator) {
+      goldenFileComparator = _TolerantComparator(Uri.file('${current.basedir.toFilePath()}screens_golden_test.dart'));
+    }
+  });
 
   Future<void> shot(WidgetTester t, String name, String location,
-      {UserSettings? settings, ThemeMode mode = ThemeMode.light, bool seed = true, Companion? companion, bool celebrate = false}) async {
-    t.view.physicalSize = const Size(1080, 2340);
+      {UserSettings? settings, ThemeMode mode = ThemeMode.light, bool seed = true, Companion? companion, bool celebrate = false, double height = 2340}) async {
+    t.view.physicalSize = Size(1080, height);
     t.view.devicePixelRatio = 2.625;
     addTearDown(t.view.reset);
     late AppDatabase db;
@@ -137,6 +155,13 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await t.runAsync(() => Future.delayed(const Duration(milliseconds: 120)));
       await t.pump(const Duration(milliseconds: 400));
+      // Decode the painted backgrounds and companion art for real (asset images load asynchronously).
+      await t.runAsync(() async {
+        for (final e in find.byType(Image).evaluate()) {
+          await precacheImage((e.widget as Image).image, e);
+        }
+      });
+      await t.pump();
     }
     await expectLater(find.byType(BitelyApp), matchesGoldenFile('../docs/screens/$name.png'));
     await t.pumpWidget(const SizedBox());
@@ -166,15 +191,22 @@ void main() {
   testWidgets('settings', (t) => shot(t, '18-settings', '/more/settings', settings: u));
   testWidgets('settings pro', (t) => shot(t, '19-settings-pro', '/more/settings', settings: _user(pro: true)));
   // Companion (Pro).
-  final buddy = Companion(
-      name: 'Mossy', species: CompanionSpecies.sprig, bodyColor: 0xFFB9DFA0, source: CompanionSource.demo, createdAtMillis: 1);
+  final buddy = Companion.preset(CompanionSpecies.knight);
   final pro = _user(pro: true);
   testWidgets('companion teaser', (t) => shot(t, '25-companion-free', '/more/companion', settings: u));
   testWidgets('companion screen', (t) => shot(t, '26-companion-create', '/more/companion', settings: pro, companion: buddy));
+  testWidgets('companion picker full', (t) => shot(t, '26b-companion-picker-full', '/more/companion', settings: pro, companion: buddy, height: 6200));
   testWidgets('today companion', (t) => shot(t, '27-today-companion', '/today', settings: pro, companion: buddy));
   testWidgets('today celebrate', (t) => shot(t, '28-today-celebrate', '/today', settings: pro, companion: buddy, celebrate: true));
+  testWidgets('today ranger night', (t) => shot(t, '30-today-ranger-night', '/today',
+      settings: pro, companion: Companion.preset(CompanionSpecies.ranger), mode: ThemeMode.dark));
+  testWidgets('insights healer', (t) => shot(t, '31-insights-healer', '/insights', settings: pro, companion: Companion.preset(CompanionSpecies.healer)));
+  testWidgets('today demon', (t) => shot(t, '33-today-demon-night', '/today', settings: pro, companion: Companion.preset(CompanionSpecies.demon), mode: ThemeMode.dark));
+  testWidgets('today goddess celebrate', (t) => shot(t, '34-today-goddess-celebrate', '/today',
+      settings: pro, companion: Companion.preset(CompanionSpecies.goddess), celebrate: true));
+  testWidgets('today spirit', (t) => shot(t, '32-today-glim', '/today', settings: pro, companion: Companion.preset(CompanionSpecies.glim)));
   testWidgets('companion night', (t) => shot(t, '29-companion-night', '/more/companion', settings: pro, mode: ThemeMode.dark,
-      companion: buddy.copyWith(species: CompanionSpecies.glim, name: 'Glim', bodyColor: 0xFFF6C38E)));
+      companion: Companion.preset(CompanionSpecies.mage)));
   // Night / starlight variants.
   const night = ThemeMode.dark;
   testWidgets('insights night', (t) => shot(t, '20-insights-night', '/insights', settings: _user(pro: true), mode: night));

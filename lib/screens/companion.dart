@@ -107,16 +107,15 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
           BitelyCard(
             gradient: context.bx.hero,
             child: Column(children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                for (final (i, sp) in CompanionSpecies.values.indexed)
-                  CompanionAvatar(
-                      companion: _preview(sp, i), mood: i.isEven ? CompanionMood.cheer : CompanionMood.idle, size: 68, animate: false),
+              Wrap(alignment: WrapAlignment.center, spacing: 4, runSpacing: 4, children: [
+                for (final sp in CompanionSpecies.pickerOrder)
+                  CompanionAvatar(companion: Companion.preset(sp), mood: CompanionMood.idle, size: 72, animate: false),
               ]),
               const SizedBox(height: 12),
               Text('A friend for the journey', style: context.tt.headlineSmall?.copyWith(color: Colors.white)),
               const SizedBox(height: 6),
               Text(
-                'Snap a selfie and Bitely paints you a little storybook companion. It cheers your streaks, celebrates goals and gives gentle nudges.',
+                'Choose a knight, mage, ranger or healer, or a forest spirit. Or make one from your selfie. Your companion cheers your streaks, celebrates goals and gives gentle nudges.',
                 textAlign: TextAlign.center,
                 style: context.tt.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
               ),
@@ -138,10 +137,10 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
           gradient: context.bx.hero,
           child: Column(children: [
             if (c == null) ...[
-              CompanionAvatar(companion: _preview(CompanionSpecies.sprig, 0), mood: CompanionMood.idle, size: 150),
+              CompanionAvatar(companion: Companion.preset(CompanionSpecies.knight), mood: CompanionMood.idle, size: 150),
               const SizedBox(height: 8),
               Text('No companion yet', style: context.tt.headlineSmall?.copyWith(color: Colors.white)),
-              Text('Take a selfie below and one will hop out of the meadow.',
+              Text('Pick one below, or make one from your selfie.',
                   textAlign: TextAlign.center, style: context.tt.bodyMedium?.copyWith(color: Colors.white70)),
             ] else ...[
               CompanionAvatar(companion: c, mood: CompanionMood.celebrate, size: 170),
@@ -149,17 +148,37 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Text(c.name, style: context.tt.headlineMedium?.copyWith(color: Colors.white)),
                 const SizedBox(width: 8),
-                c.isDemo ? const DemoBadge() : const DemoBadge(label: 'AI portrait'),
+                if (c.isDemo) const DemoBadge() else if (c.source == CompanionSource.ai) const DemoBadge(label: 'AI portrait'),
               ]),
-              Text(c.isDemo ? '${c.species.label} · ${c.species.blurb}' : 'Painted from your selfie',
+              Text(c.source == CompanionSource.ai ? 'Painted from your selfie' : '${c.species.label} · ${c.species.blurb}',
                   style: context.tt.bodySmall?.copyWith(color: Colors.white70)),
             ],
+          ]),
+        ),
+        // ---- Picker: 4 RPG heroes, then 4 forest spirits
+        BitelyCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Choose your companion', style: context.tt.titleLarge),
+            const SizedBox(height: 4),
+            Text('Heroes', style: context.tt.titleSmall?.copyWith(color: context.cs.onSurfaceVariant)),
+            const SizedBox(height: 8),
+            _PickerGrid(
+                species: CompanionSpecies.pickerOrder.where((v) => v.isHuman).toList(),
+                current: c,
+                onPick: (sp) => _choose(sp, c)),
+            const SizedBox(height: 12),
+            Text('Forest spirits', style: context.tt.titleSmall?.copyWith(color: context.cs.onSurfaceVariant)),
+            const SizedBox(height: 8),
+            _PickerGrid(
+                species: CompanionSpecies.pickerOrder.where((v) => !v.isHuman).toList(),
+                current: c,
+                onPick: (sp) => _choose(sp, c)),
           ]),
         ),
         // ---- Generate
         BitelyCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c == null ? 'Make one from a selfie' : 'Re-generate from a new selfie', style: context.tt.titleLarge),
+            Text(c?.source == CompanionSource.ai || c?.isDemo == true ? 'Re-generate from a new selfie' : 'Or make one from my photo', style: context.tt.titleLarge),
             const SizedBox(height: 10),
             s.aiConfigured
                 ? InfoBanner(
@@ -170,7 +189,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                     icon: Icons.science_rounded,
                     title: 'Demo mode · on-device',
                     text:
-                        "No image model connected, so Bitely picks one of its original spirits and tints it from your photo's colours. The selfie never leaves the phone and isn't kept."),
+                        "No image model connected, so Bitely picks one of its companions from your photo instead of painting a new one. The selfie never leaves the phone and isn't kept."),
             const SizedBox(height: 14),
             Row(children: [
               Expanded(
@@ -195,20 +214,6 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
               Text('Personalise', style: context.tt.titleLarge),
               const SizedBox(height: 12),
               BitelyTextField(controller: name, label: 'Name', onChanged: (v) => ctl.rename(v)),
-              if (c.isDemo) ...[
-                const SizedBox(height: 14),
-                Text('Spirit', style: context.tt.titleSmall),
-                const SizedBox(height: 8),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  for (final sp in CompanionSpecies.values)
-                    _SpeciesChoice(
-                      companion: c.copyWith(species: sp),
-                      selected: sp == c.species,
-                      onTap: () => ctl.set(c.copyWith(species: sp, name: c.name == c.species.label ? sp.label : null))
-                          .then((_) => name.text = ref.read(companionProvider)?.name ?? name.text),
-                    ),
-                ]),
-              ],
               const SizedBox(height: 14),
               Text('Moods', style: context.tt.titleSmall),
               const SizedBox(height: 4),
@@ -272,12 +277,39 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
     );
   }
 
-  static Companion _preview(CompanionSpecies sp, int i) => Companion(
-      name: sp.label,
-      species: sp,
-      bodyColor: const [0xFFB9DFA0, 0xFFBFD8F0, 0xFFE8C9A0, 0xFFF6C38E][i % 4],
-      source: CompanionSource.demo,
-      createdAtMillis: 0);
+  Future<void> _choose(CompanionSpecies sp, Companion? old) async {
+    final keepName = old != null && old.name.trim().isNotEmpty && old.name != old.species.label;
+    await ref.read(companionProvider.notifier).set(Companion.preset(sp, name: keepName ? old.name : null));
+    if (old?.imagePath != null) {
+      try {
+        File(old!.imagePath!).deleteSync();
+      } catch (_) {}
+    }
+    name.text = ref.read(companionProvider)?.name ?? '';
+  }
+}
+
+class _PickerGrid extends StatelessWidget {
+  const _PickerGrid({required this.species, required this.current, required this.onPick});
+  final List<CompanionSpecies> species;
+  final Companion? current;
+  final ValueChanged<CompanionSpecies> onPick;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        const perRow = 4, gap = 8.0;
+        final w = (box.maxWidth - gap * (perRow - 1)) / perRow;
+        return Wrap(spacing: gap, runSpacing: gap, children: [
+          for (final sp in species)
+            SizedBox(
+              width: w,
+              child: _SpeciesChoice(
+                companion: Companion.preset(sp),
+                selected: current?.species == sp && current?.source != CompanionSource.ai,
+                onTap: () => onPick(sp),
+              ),
+            ),
+        ]);
+      });
 }
 
 class _SpeciesChoice extends StatelessWidget {
@@ -290,15 +322,15 @@ class _SpeciesChoice extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            color: selected ? context.cs.primaryContainer : Colors.transparent,
+            color: selected ? context.cs.primaryContainer : context.cs.surfaceContainerLow,
             border: Border.all(color: selected ? context.cs.primary : context.bx.cardBorder, width: selected ? 2 : 1),
           ),
           child: Column(children: [
-            CompanionAvatar(companion: companion, size: 56, animate: false),
-            Text(companion.species.label, style: context.tt.labelSmall),
+            AspectRatio(aspectRatio: 1, child: CompanionAvatar(companion: companion, size: 76, animate: false)),
+            Text(companion.species.label, style: context.tt.labelMedium),
           ]),
         ),
       );

@@ -32,6 +32,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/art/
   fonts:
     # Display: Fredoka (SIL OFL 1.1) · Body: Nunito (SIL OFL 1.1) · Symbol fallback: DejaVu Sans subset (Bitstream Vera licence)
     - family: Fredoka

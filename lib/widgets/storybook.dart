@@ -4,99 +4,47 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/theme.dart';
 
-/// Painted, whole-app backdrop: a soft sky, a sun (or moon and stars at night), distant rolling hills,
-/// a faint paper grain and a gentle vignette. It's drawn once behind every screen (see BitelyApp.builder).
+/// Whole-app backdrop: Eve's hand-painted scene (dawn meadow by day, starlit night in dark mode), drawn once
+/// behind every route (see BitelyApp.builder), with a soft scrim so text and parchment cards stay readable.
 class StorybookBackdrop extends StatelessWidget {
   const StorybookBackdrop({super.key, required this.child});
   final Widget child;
+
+  static const dayAsset = 'assets/art/bg_day.jpg';
+  static const nightAsset = 'assets/art/bg_night.jpg';
+
   @override
   Widget build(BuildContext context) {
-    final bx = context.bx;
+    final night = context.bx.isDark;
     return Stack(fit: StackFit.expand, children: [
-      RepaintBoundary(child: CustomPaint(painter: _BackdropPainter(bx.sky, bx.hills, bx.glow, bx.isDark))),
+      RepaintBoundary(
+        child: Stack(fit: StackFit.expand, children: [
+          ColoredBox(color: night ? C.night950 : C.mist100),
+          Image.asset(
+            night ? nightAsset : dayAsset,
+            fit: BoxFit.cover,
+            alignment: Alignment.bottomCenter,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+          ),
+          // Readability scrim: heavier at the top where headers sit, lighter over the painted middle.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: night
+                    ? const [Color(0x99101436), Color(0x660E1230), Color(0x4D0E1230), Color(0x800B0E26)]
+                    : const [Color(0xB3FFF8E8), Color(0x80FFF8E8), Color(0x4DFFF8E8), Color(0x73FFF8E8)],
+                stops: const [0, 0.3, 0.65, 1],
+              ),
+            ),
+          ),
+        ]),
+      ),
       child,
     ]);
   }
-}
-
-class _BackdropPainter extends CustomPainter {
-  _BackdropPainter(this.sky, this.hills, this.glow, this.night);
-  final List<Color> sky, hills;
-  final Color glow;
-  final bool night;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = Offset.zero & size;
-    canvas.drawRect(r, Paint()..shader = LinearGradient(colors: sky, begin: Alignment.topCenter, end: Alignment.bottomCenter).createShader(r));
-
-    // Sun / moon glow, top right.
-    final c = Offset(size.width * 0.9, size.height * 0.022);
-    canvas.drawCircle(
-        c,
-        size.width * 0.55,
-        Paint()
-          ..shader = RadialGradient(colors: [glow.withValues(alpha: night ? 0.16 : 0.55), glow.withValues(alpha: 0)])
-              .createShader(Rect.fromCircle(center: c, radius: size.width * 0.55)));
-    if (night) {
-      canvas.drawCircle(c, 15, Paint()..color = const Color(0xFFFFF1C9).withValues(alpha: 0.85));
-      canvas.drawCircle(c + const Offset(6, -4), 13, Paint()..color = sky.first); // crescent
-      final rnd = math.Random(7);
-      for (var i = 0; i < 70; i++) {
-        final p = Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height * 0.55);
-        final s = rnd.nextDouble();
-        canvas.drawCircle(p, 0.6 + s * 1.3, Paint()..color = Colors.white.withValues(alpha: 0.25 + s * 0.5));
-      }
-    } else {
-      // Two soft painted clouds.
-      _cloud(canvas, Offset(size.width * 0.18, size.height * 0.11), 1.0);
-      _cloud(canvas, Offset(size.width * 0.62, size.height * 0.2), 0.7);
-    }
-
-    // Rolling hills, far to near.
-    for (var i = 0; i < hills.length; i++) {
-      final base = size.height * (0.78 + i * 0.07);
-      final amp = 26.0 - i * 5;
-      final path = Path()..moveTo(0, base);
-      for (double x = 0; x <= size.width; x += 8) {
-        path.lineTo(x, base - amp * math.sin((x / size.width) * math.pi * (1.4 + i * 0.5) + i * 1.7) - amp * .4);
-      }
-      path
-        ..lineTo(size.width, size.height)
-        ..lineTo(0, size.height)
-        ..close();
-      canvas.drawPath(path, Paint()..color = hills[i].withValues(alpha: night ? 0.9 : 0.75));
-    }
-
-    // Paper grain: sparse deterministic specks.
-    final rnd = math.Random(42);
-    final speck = Paint()..color = (night ? Colors.white : const Color(0xFF8A6A43)).withValues(alpha: night ? 0.025 : 0.045);
-    for (var i = 0; i < 900; i++) {
-      canvas.drawCircle(Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height), 0.6 + rnd.nextDouble() * 0.8, speck);
-    }
-
-    // Vignette.
-    canvas.drawRect(
-        r,
-        Paint()
-          ..shader = RadialGradient(
-            radius: 1.05,
-            colors: [Colors.transparent, (night ? Colors.black : const Color(0xFF6E4E25)).withValues(alpha: night ? 0.35 : 0.10)],
-            stops: const [0.62, 1],
-          ).createShader(r));
-  }
-
-  void _cloud(Canvas canvas, Offset o, double s) {
-    final p = Paint()
-      ..color = Colors.white.withValues(alpha: 0.55)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-    for (final (dx, dy, rr) in [(0.0, 0.0, 26.0), (30.0, -10.0, 30.0), (62.0, 0.0, 24.0), (30.0, 10.0, 26.0)]) {
-      canvas.drawCircle(o + Offset(dx * s, dy * s), rr * s, p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_BackdropPainter o) => o.night != night || o.sky != sky;
 }
 
 /// Decorative scenery for painted hero panels: glow, layered hills and a few sparkles.
