@@ -13,6 +13,8 @@ import '../widgets/common.dart';
 import '../widgets/pro.dart';
 import '../services/companion.dart';
 import '../widgets/companion.dart';
+import '../widgets/skills.dart';
+import '../services/skills.dart';
 
 class InsightsScreen extends ConsumerStatefulWidget {
   const InsightsScreen({super.key});
@@ -39,6 +41,8 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
       water: ref.watch(waterTotalsProvider(today - 89)).value ?? const [],
     );
     final companion = ref.watch(companionProvider);
+    final skill = ref.watch(activeSkillProvider);
+    final streak = ref.watch(streakInfoProvider).streak;
     return PageList(
       gap: 16,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
@@ -62,7 +66,7 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
         if (s.isPro && companion != null)
           CompanionCard(
             companion: companion,
-            reaction: reactToStreak(streak: d.streak, onTargetDays: d.daysOnTarget, days: d.loggedDays, name: companion.name, species: companion.species),
+            reaction: reactToStreak(streak: streak, onTargetDays: d.daysOnTarget, days: d.loggedDays, name: companion.name, species: companion.species),
             onTap: () => context.push('/more/companion'),
           ),
         BitelyCard(
@@ -111,10 +115,29 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
             ],
           ),
         ),
+        if (skill == CompanionSkill.insightForecast)
+          BitelyCard(
+            borderColor: skillColor(skill!).withValues(alpha: 0.4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                SkillMedallion(skill, size: 34),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('INSIGHT FORECAST · ${companion!.name.toUpperCase()}',
+                        style: context.tt.labelSmall?.copyWith(color: skillColor(skill), letterSpacing: 1.1, fontWeight: FontWeight.w700)),
+                    Text('When you reach your goal', style: context.tt.titleMedium),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              const InsightForecastPanel(),
+            ]),
+          ),
         WeightTrendCard(weights: d.weights, goalKg: s.weightGoalKg),
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(child: _StreakCard(d)),
+            Expanded(child: _StreakCard(d, streak)),
             const SizedBox(width: 12),
             Expanded(
               child: ProLocked(
@@ -164,20 +187,24 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
 
 /// Streak ring: on-target days in a row against the selected range, with a glowing flame.
 class _StreakCard extends StatelessWidget {
-  const _StreakCard(this.d);
+  const _StreakCard(this.d, this.streak);
   final InsightsData d;
+  /// Streak with the active skill's rules (shield, recovery, hard mode).
+  final int streak;
   @override
   Widget build(BuildContext context) => BitelyCard(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text('Streak', style: context.tt.titleMedium)),
+            const ShieldPip(),
+            const SizedBox(width: 4),
             const Icon(Icons.local_fire_department_rounded, size: 18, color: C.fast),
           ]),
           const SizedBox(height: 12),
           Center(
             child: GradientRing(
-              fraction: d.streak == 0 ? 0 : (d.streak / 7).clamp(0.08, 1.0),
+              fraction: streak == 0 ? 0 : (streak / 7).clamp(0.08, 1.0),
               diameter: 112,
               stroke: 10,
               fill: true,
@@ -186,9 +213,9 @@ class _StreakCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Center(child: Text('${d.streak} ${d.streak == 1 ? 'Day' : 'Days'}', style: context.tt.headlineSmall)),
+          Center(child: Text('$streak ${streak == 1 ? 'Day' : 'Days'}', style: context.tt.headlineSmall)),
           Center(
-            child: Text(d.streak == 0 ? 'Start one today' : 'Keep it going!',
+            child: Text(streak == 0 ? 'Start one today' : 'Keep it going!',
                 style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
           ),
           const Spacer(),

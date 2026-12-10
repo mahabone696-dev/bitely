@@ -16,6 +16,8 @@ import '../services/food_ai.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/skills.dart';
+import '../services/skills.dart';
 import '../widgets/glass.dart';
 import '../services/companion.dart';
 import '../widgets/companion.dart';
@@ -193,6 +195,7 @@ class _LogState extends ConsumerState<LogScreen> {
           title: 'Add food',
           onBack: () => context.canPop() ? context.pop() : context.go('/today'),
         ),
+        if (nightCutoffPassed(ref, widget.day)) NightCutoffNotice(day: widget.day),
         Row(children: [
           for (final (i, (label, icon)) in const [
             ('Scan', Icons.center_focus_strong_rounded),
@@ -215,7 +218,19 @@ class _LogState extends ConsumerState<LogScreen> {
         ]),
         switch (mode) {
           LogMode.photo => _photoSection(),
-          LogMode.manual => _recent(),
+          LogMode.manual => ref.watch(activeSkillProvider) == CompanionSkill.quickLogDeck
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const SkillMedallion(CompanionSkill.quickLogDeck, size: 28),
+                    const SizedBox(width: 8),
+                    Text('Quick-Log Deck', style: context.tt.titleMedium),
+                  ]),
+                  const SizedBox(height: 10),
+                  QuickLogDeck(day: widget.day),
+                  const SizedBox(height: 16),
+                  _recent(),
+                ])
+              : _recent(),
           LogMode.barcode => _barcodeSection(),
         },
         if (error != null)

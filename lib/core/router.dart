@@ -14,6 +14,7 @@ import '../screens/onboarding.dart';
 import '../screens/paywall.dart';
 import '../screens/recipes.dart';
 import '../screens/settings.dart';
+import '../screens/skill.dart';
 import '../screens/today.dart';
 import '../screens/water.dart';
 import '../screens/weight.dart';
@@ -88,6 +89,7 @@ GoRouter buildRouter(Ref ref, {String initialLocation = '/today'}) {
               GoRoute(path: 'plan', builder: (_, _) => const MealPlanScreen()),
               GoRoute(path: 'settings', builder: (_, _) => const SettingsScreen()),
               GoRoute(path: 'companion', builder: (_, _) => const CompanionScreen()),
+              GoRoute(path: 'skill', builder: (_, _) => const SkillScreen()),
               GoRoute(
                 path: 'recipes',
                 builder: (_, _) => const RecipesScreen(),

@@ -15,11 +15,13 @@ String paywallHeadline(String feature) => switch (feature) {
       'macros' => 'Set your own macro targets',
       'export' => 'Take your data with you',
       'companion' => 'Meet your Companion',
+      'skills' => 'Unlock Companion Skills',
       _ => 'Reach your goal faster',
     };
 
 const _perks = [
   (Icons.pets_rounded, C.snack, 'Companion from your selfie', 'Pick a fantasy hero or spirit, or make one from a selfie. It cheers your streaks.'),
+  (Icons.auto_awesome_rounded, C.lime, 'Companion Skills', 'Each companion unlocks a perk: Streak Shield, Insight Forecast, Hard Mode and 10 more.'),
   (Icons.menu_book_rounded, C.recipe, 'Unlimited recipes', 'Free plan keeps 3. Create and import from any site.'),
   (Icons.calendar_month_rounded, C.plan, 'Full 7-day meal plan', 'Free plan covers today + 2 days.'),
   (Icons.insights_rounded, C.water, '30-day insights & macro adherence', 'Trends, averages and how often you hit each macro.'),

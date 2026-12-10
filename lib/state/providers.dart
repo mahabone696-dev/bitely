@@ -11,6 +11,7 @@ import '../services/food_ai.dart';
 import '../services/companion.dart';
 import '../services/insights.dart';
 import '../services/recipe_import.dart';
+import '../services/skills.dart';
 
 /// Overridden in main() / tests once the database is open.
 final databaseProvider = Provider<AppDatabase>((ref) => throw UnimplementedError('databaseProvider not overridden'));
@@ -119,9 +120,50 @@ final companionGeneratorProvider = Provider<CompanionGenerator>((ref) {
   return RemoteCompanionGenerator(baseUrl: s.aiBaseUrl, apiKey: s.aiApiKey, model: ref.watch(companionStoreProvider).imageModel);
 });
 
-/// Current on-target streak (days), for the companion.
-final streakProvider = Provider<int>((ref) {
+/// Wall clock for time-of-day features (Night Guide, Light Day). Overridable in tests.
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+// Companion Skills (Pro). One skill is active: the chosen companion's.
+final skillStoreProvider = Provider((ref) => SkillStore(ref.watch(prefsProvider)));
+
+class SkillController extends Notifier<SkillState> {
+  @override
+  SkillState build() => ref.watch(skillStoreProvider).load();
+
+  Future<void> update(SkillState Function(SkillState) t) async {
+    state = t(state);
+    await ref.read(skillStoreProvider).save(state);
+  }
+}
+
+final skillStateProvider = NotifierProvider<SkillController, SkillState>(SkillController.new);
+
+/// The active skill, or null for free users / no companion chosen.
+final activeSkillProvider = Provider<CompanionSkill?>(
+    (ref) => activeSkillFor(isPro: ref.watch(isProProvider), companion: ref.watch(companionProvider)));
+
+/// Calorie + macro targets for a day after the active skill's adjustments (Goal Profiles, Recovery, Trailblazer).
+final targetsProvider = Provider.family<DayTargets, int>((ref, day) =>
+    targetsFor(ref.watch(settingsProvider), ref.watch(activeSkillProvider), ref.watch(skillStateProvider), day));
+
+/// Streak with the active skill's rules (Streak Shield, Recovery Mode, Hard Mode).
+final streakInfoProvider = Provider<StreakResult>((ref) {
   final totals = ref.watch(dailyTotalsProvider).value ?? const <DayTotals>[];
-  final goal = ref.watch(settingsProvider.select((s) => s.calorieGoal));
-  return computeStreak({for (final t in totals) t.epochDay: t.calories}, goal, todayEpochDay());
+  final s = ref.watch(settingsProvider);
+  final skill = ref.watch(activeSkillProvider);
+  final st = ref.watch(skillStateProvider);
+  final today = todayEpochDay();
+  final by = {for (final t in totals) t.epochDay: t.calories};
+  if (skill == null) return StreakResult(computeStreak(by, s.calorieGoal, today));
+  return skillStreak(
+    byDay: by,
+    goalFor: (d) => targetsFor(s, skill, st, d).kcal,
+    today: today,
+    shield: skill == CompanionSkill.streakShield,
+    relaxed: skill == CompanionSkill.recoveryMode ? st.recoveryDays : const {},
+    strict: skill == CompanionSkill.hardMode,
+  );
 });
+
+/// Current on-target streak (days), for the companion.
+final streakProvider = Provider<int>((ref) => ref.watch(streakInfoProvider).streak);

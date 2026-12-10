@@ -11,6 +11,7 @@ import 'package:bitely/data/database.dart';
 import 'package:bitely/data/models.dart';
 import 'package:bitely/data/settings.dart';
 import 'package:bitely/services/companion.dart';
+import 'package:bitely/services/skills.dart';
 import 'package:bitely/state/providers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,7 +48,8 @@ Future<void> _seed(AppDatabase db, int today) async {
     e('Greek yogurt with honey', '1 cup (200 g)', 220, 18, 24, 6, MealType.breakfast, today, EntrySource.barcode),
     e('Grilled chicken with rice', '1 plate (380 g)', 610, 45, 70, 14, MealType.lunch, today, EntrySource.photoAi),
     for (var i = 1; i < 30; i++)
-      e('Sample day', '1 day', 1160 + (i * 97) % 300, 90 + (i * 7) % 40, 130, 42, MealType.dinner, today - i, EntrySource.manual),
+      e(const ['Salmon quinoa bowl', 'Chicken stir-fry', 'Turkey wrap', 'Lentil curry', 'Beef burrito'][i % 5], '1 plate', 1160 + (i * 97) % 300,
+          90 + (i * 7) % 40, 130, 42, MealType.dinner, today - i, EntrySource.manual),
   ]);
   final water = WaterRepository(db);
   for (var i = 0; i < 5; i++) {
@@ -121,7 +123,15 @@ void main() {
   });
 
   Future<void> shot(WidgetTester t, String name, String location,
-      {UserSettings? settings, ThemeMode mode = ThemeMode.dark, bool seed = true, Companion? companion, bool celebrate = false, double height = 2340}) async {
+      {UserSettings? settings,
+      ThemeMode mode = ThemeMode.dark,
+      bool seed = true,
+      Companion? companion,
+      bool celebrate = false,
+      double height = 2340,
+      SkillState? skills,
+      List<FoodEntry> extra = const [],
+      DateTime? clock}) async {
     t.view.physicalSize = Size(1080, height);
     t.view.devicePixelRatio = 2.625;
     addTearDown(t.view.reset);
@@ -143,12 +153,17 @@ void main() {
       prefs = await SharedPreferences.getInstance();
       await (settings ?? const UserSettings()).save(prefs);
       if (companion != null) await CompanionStore(prefs).save(companion);
+      if (skills != null) await SkillStore(prefs).save(skills);
+      for (final e in extra) {
+        await FoodRepository(db).add(e);
+      }
     });
     await t.pumpWidget(ProviderScope(
       overrides: [
         databaseProvider.overrideWithValue(db),
         prefsProvider.overrideWithValue(prefs),
         routerProvider.overrideWith((ref) => buildRouter(ref, initialLocation: location)),
+        if (clock != null) clockProvider.overrideWithValue(() => clock),
       ],
       child: BitelyApp(themeMode: mode),
     ));
@@ -172,6 +187,11 @@ void main() {
   final pro = _user(pro: true);
   final knight = Companion.preset(CompanionSpecies.knight);
   final day = todayEpochDay();
+  final nowMs = DateTime.now().millisecondsSinceEpoch;
+  final d0 = dateOfEpochDay(day);
+  FoodEntry extraFood(String n, int k, double p, double c, double f, MealType m) => FoodEntry(
+      name: n, servingDescription: '1 serving', calories: k, proteinG: p, carbsG: c, fatG: f, mealType: m, epochDay: day, createdAtMillis: nowMs, source: EntrySource.manual);
+  final proUser = _user(pro: true);
   // Onboarding + Pro.
   testWidgets('welcome', (t) => shot(t, '01-welcome', '/welcome', seed: false));
   testWidgets('signup', (t) => shot(t, '02-signup', '/auth?mode=signup', settings: const UserSettings(onboardingSeen: true), seed: false));
@@ -180,7 +200,7 @@ void main() {
   testWidgets('paywall', (t) => shot(t, '04-paywall', '/paywall?from=onboarding', settings: u));
   // Home, add food, insights.
   testWidgets('today', (t) => shot(t, '05-today', '/today', settings: u));
-  testWidgets('today companion', (t) => shot(t, '06-today-companion', '/today', settings: pro, companion: knight));
+  testWidgets('today companion', (t) => shot(t, '06-today-companion', '/today', height: 3000, settings: pro, companion: knight));
   testWidgets('add food', (t) => shot(t, '07-add-food', '/log?day=$day', settings: u));
   testWidgets('insights free', (t) => shot(t, '08-insights', '/insights', settings: u));
   testWidgets('insights pro', (t) => shot(t, '09-insights-pro', '/insights', settings: pro, companion: Companion.preset(CompanionSpecies.healer)));
@@ -191,8 +211,10 @@ void main() {
   testWidgets('companion teaser', (t) => shot(t, '12-companion-free', '/more/companion', settings: u));
   testWidgets('today celebrate', (t) =>
       shot(t, '13-today-celebrate', '/today', settings: pro, companion: Companion.preset(CompanionSpecies.goddess), celebrate: true));
-  testWidgets('today demon', (t) => shot(t, '14-today-demon', '/today', settings: pro, companion: Companion.preset(CompanionSpecies.demon)));
-  testWidgets('today spirit', (t) => shot(t, '15-today-glim', '/today', settings: pro, companion: Companion.preset(CompanionSpecies.glim)));
+  testWidgets('today demon', (t) => shot(t, '14-today-demon', '/today', height: 3000,
+      settings: pro, companion: Companion.preset(CompanionSpecies.demon), skills: SkillState(cheats: {day - 4: 1})));
+  testWidgets('today spirit', (t) => shot(t, '15-today-glim', '/today', height: 3300,
+      settings: pro, companion: Companion.preset(CompanionSpecies.glim), clock: DateTime(d0.year, d0.month, d0.day, 20, 45)));
   // Everything else.
   testWidgets('more', (t) => shot(t, '16-more', '/more', settings: u));
   testWidgets('fasting', (t) => shot(t, '17-fasting', '/more/fasting', settings: u));
@@ -204,4 +226,38 @@ void main() {
   testWidgets('history', (t) => shot(t, '23-history', '/more/history', settings: u));
   testWidgets('settings', (t) => shot(t, '24-settings', '/more/settings', settings: u));
   testWidgets('settings pro', (t) => shot(t, '25-settings-pro', '/more/settings', settings: pro));
+  // Companion Skills (Pro).
+  testWidgets('skill forecast', (t) => shot(t, '26-skill-forecast', '/insights', height: 3400,
+      settings: proUser, companion: Companion.preset(CompanionSpecies.mage), skills: const SkillState(whatIfKcal: -200)));
+  testWidgets('skill goal profiles', (t) => shot(t, '27-skill-goal-profiles', '/more/skill',
+      settings: proUser,
+      companion: Companion.preset(CompanionSpecies.god),
+      skills: SkillState(profiles: GoalProfile.seeded(proUser), activeProfileId: 'cut')));
+  testWidgets('skill hard mode', (t) => shot(t, '28-skill-hard-mode', '/today', height: 3000,
+      settings: proUser,
+      companion: Companion.preset(CompanionSpecies.demon),
+      skills: SkillState(cheats: {day: 1, day - 3: 1}),
+      extra: [extraFood('Late-night pizza', 520, 20, 58, 22, MealType.snack)]));
+  testWidgets('skill quick-log deck', (t) => shot(t, '29-skill-quick-log', '/today', height: 3000,
+      settings: proUser,
+      companion: Companion.preset(CompanionSpecies.ranger)));
+  testWidgets('skill hub stash', (t) => shot(t, '30-skill-hub-stash', '/more/skill',
+      settings: proUser,
+      companion: Companion.preset(CompanionSpecies.nib),
+      height: 3200,
+      skills: SkillState(combos: [
+        MealCombo('Power breakfast', [
+          ComboItem.of(extraFood('Oatmeal with banana', 310, 9, 58, 5, MealType.breakfast)),
+          ComboItem.of(extraFood('Greek yogurt with honey', 220, 18, 24, 6, MealType.breakfast)),
+        ]),
+        MealCombo('Lunch bowl', [ComboItem.of(extraFood('Grilled chicken with rice', 610, 45, 70, 14, MealType.lunch))]),
+      ], prep: [
+        const PrepItem('Cook a batch of brown rice', 7, done: true),
+        const PrepItem('Grill chicken for 3 lunches', 7),
+        const PrepItem('Chop veg for stir-fry', 3),
+        const PrepItem('Overnight oats x2', 4),
+      ])));
+  testWidgets('skill moonlight fasting', (t) => shot(t, '31-skill-moonlight-fasting', '/more/fasting', height: 3200,
+      settings: proUser, companion: Companion.preset(CompanionSpecies.elfMystic), skills: const SkillState(fastWindows: [14, 15, 20])));
+  testWidgets('skills free teaser', (t) => shot(t, '32-skills-free', '/more/skill', settings: u, height: 3600));
 }

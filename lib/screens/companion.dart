@@ -13,6 +13,8 @@ import '../services/companion.dart';
 import '../services/food_ai.dart';
 import '../state/providers.dart';
 import '../widgets/common.dart';
+import '../widgets/skills.dart';
+import '../services/skills.dart';
 import '../widgets/companion.dart';
 import '../widgets/glass.dart';
 import '../widgets/pro.dart';
@@ -85,7 +87,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
         } catch (_) {}
       }
       name.text = n;
-      if (mounted) showSnack(context, '$n is ready to adventure with you!');
+      if (mounted) showSnack(context, '$n is ready! Active skill: ${g.species.skill.title}');
     } catch (e) {
       setState(() => error = '$e');
     } finally {
@@ -114,15 +116,34 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
               Text('A companion for the journey', style: context.tt.headlineSmall),
               const SizedBox(height: 6),
               Text(
-                'Nine fantasy heroes and four spirits, or one made from your selfie. Your companion cheers your streaks, celebrates goals and gives you a nudge when you need it.',
+                'Nine fantasy heroes and four spirits, or one made from your selfie. Your companion cheers your streaks, celebrates goals and unlocks a special skill.',
                 textAlign: TextAlign.center,
                 style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant),
               ),
             ]),
           ),
+          BitelyCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text('Companion Skills', style: context.tt.titleLarge),
+                const SizedBox(width: 8),
+                const ProBadge(),
+              ]),
+              const SizedBox(height: 4),
+              Text('Each companion unlocks one special skill. The skill of the companion you choose is active.',
+                  style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+              const SizedBox(height: 12),
+              for (final sp in CompanionSpecies.pickerOrder)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SkillListRow(skill: sp.skill, locked: true, onTap: () => openPaywall(context, 'skills')),
+                ),
+            ]),
+          ),
           ProUpsellCard(
               title: 'Unlock your Companion',
-              text: 'Included with Bitely Pro, along with unlimited recipes, full-week plans and 30-day insights.',
+              text: 'Included with Bitely Pro with all 13 Companion Skills, unlimited recipes, full-week plans and 30-day insights.',
               onTap: () => openPaywall(context, 'companion')),
         ]),
       );
@@ -173,6 +194,22 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                       const SizedBox(height: 4),
                       Text(c.source == CompanionSource.ai ? 'Generated from your selfie' : c.species.blurb,
                           style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+                      const SizedBox(height: 10),
+                      InkWell(
+                        onTap: () => context.push('/more/skill'),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Row(children: [
+                          SkillMedallion(c.species.skill, size: 30),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('SKILL', style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant, letterSpacing: 1, fontSize: 9.5)),
+                              Text(c.species.skill.title, style: context.tt.titleSmall?.copyWith(color: skillColor(c.species.skill))),
+                            ]),
+                          ),
+                          Icon(Icons.chevron_right_rounded, size: 18, color: context.cs.onSurfaceVariant),
+                        ]),
+                      ),
                     ]),
                   ),
                 ]),
@@ -289,6 +326,8 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
   }
 
   Future<void> _choose(CompanionSpecies sp, Companion? old) async {
+    if (old?.species == sp && old?.source != CompanionSource.ai) return;
+    if (!await confirmCompanionSwitch(context, old, sp) || !mounted) return;
     final keepName = old != null && old.name.trim().isNotEmpty && old.name != old.species.label;
     await ref.read(companionProvider.notifier).set(Companion.preset(sp, name: keepName ? old.name : null));
     if (old?.imagePath != null) {
@@ -297,6 +336,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
       } catch (_) {}
     }
     name.text = ref.read(companionProvider)?.name ?? '';
+    if (mounted && old != null) showSnack(context, '${sp.skill.title} is now your active skill');
   }
 }
 
@@ -352,7 +392,7 @@ class _SpeciesChoice extends StatelessWidget {
     final neon = Color(species.neon);
     const r = 20.0;
     final card = AspectRatio(
-      aspectRatio: 0.74,
+      aspectRatio: 0.68,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(r),
@@ -375,8 +415,8 @@ class _SpeciesChoice extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x00000000), Color(0x00000000), Color(0xCC07080A), Color(0xF207080A)],
-                  stops: [0, 0.45, 0.8, 1],
+                  colors: [Color(0x00000000), Color(0x00000000), Color(0xCC07080A), Color(0xF707080A)],
+                  stops: [0, 0.38, 0.7, 1],
                 ),
               ),
             ),
@@ -401,6 +441,8 @@ class _SpeciesChoice extends StatelessWidget {
                         style: context.tt.labelSmall?.copyWith(color: Colors.white.withValues(alpha: 0.72), fontSize: 10)),
                   ),
                 ]),
+                const SizedBox(height: 5),
+                SkillTag(species.skill, locked: locked),
               ]),
             ),
             Positioned(

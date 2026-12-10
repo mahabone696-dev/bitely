@@ -8,6 +8,8 @@ import '../data/models.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/skills.dart';
+import '../services/skills.dart';
 import '../widgets/glass.dart';
 
 class FastPreset {
@@ -87,6 +89,24 @@ class _FastingState extends ConsumerState<FastingScreen> {
             ],
           ]),
         ),
+        if (ref.watch(activeSkillProvider) == CompanionSkill.moonlightFasting)
+          BitelyCard(
+            borderColor: skillColor(CompanionSkill.moonlightFasting).withValues(alpha: 0.4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const SkillMedallion(CompanionSkill.moonlightFasting, size: 34),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('COMPANION SKILL', style: context.tt.labelSmall?.copyWith(color: skillColor(CompanionSkill.moonlightFasting), letterSpacing: 1.1, fontWeight: FontWeight.w700)),
+                    Text('Moonlight Fasting', style: context.tt.titleMedium),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              const MoonlightFastingPanel(full: true),
+            ]),
+          ),
         Row(children: [
           Expanded(child: StatTile(label: 'Completed', value: '${completed.length}', unit: 'fasts')),
           const SizedBox(width: 12),

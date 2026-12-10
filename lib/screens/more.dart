@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../state/providers.dart';
 import '../widgets/common.dart';
 import '../widgets/pro.dart';
+import '../widgets/skills.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -49,6 +50,25 @@ class MoreScreen extends ConsumerWidget {
           if (!isPro) const ProBadge() else Icon(Icons.chevron_right_rounded, color: context.cs.onSurfaceVariant),
         ]),
       ),
+      if (isPro)
+        BitelyCard(
+          onTap: () => open('skill'),
+          padding: const EdgeInsets.all(16),
+          child: Row(children: [
+            const TintedIcon(Icons.auto_awesome_rounded, C.lime),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Companion Skill', style: context.tt.titleMedium),
+                Text(ref.watch(activeSkillProvider)?.title ?? 'Pick a companion to activate one',
+                    style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+              ]),
+            ),
+            Icon(Icons.chevron_right_rounded, color: context.cs.onSurfaceVariant),
+          ]),
+        )
+      else
+        const LockedSkillsTeaser(),
       BitelyCard(
         onTap: () => open('settings'),
         padding: const EdgeInsets.all(16),

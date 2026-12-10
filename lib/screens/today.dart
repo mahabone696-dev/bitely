@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/pro.dart';
 import '../services/companion.dart';
 import '../widgets/companion.dart';
+import '../widgets/skills.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
@@ -36,6 +37,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
     final f = entries.fold<double>(0, (a, e) => a + e.fatG);
     final waterMl = water.fold<int>(0, (a, w) => a + w.amountMl);
     final first = s.userName.trim().split(' ').first;
+    final t = ref.watch(targetsProvider(day));
 
     final companion = ref.watch(companionProvider);
     final showCompanion = ref.watch(isProProvider) && companion != null;
@@ -71,9 +73,12 @@ class _TodayState extends ConsumerState<TodayScreen> {
           ),
         ]),
       ),
+      if (day == today && hardModeOver(ref, day, kcal)) HardModeBanner(day: day, kcal: kcal),
       _Hero(
         kcal: kcal,
         day: day,
+        goal: t.kcal,
+        notes: t.notes,
         dayPicker: _DayPicker(
           day: day,
           canForward: day < today,
@@ -81,15 +86,15 @@ class _TodayState extends ConsumerState<TodayScreen> {
           onToday: () => setState(() => _day = null),
         ),
       ),
-      MacroChips(p: p, c: c, f: f, pGoal: s.proteinGoalG, cGoal: s.carbsGoalG, fGoal: s.fatGoalG),
+      MacroChips(p: p, c: c, f: f, pGoal: t.proteinG, cGoal: t.carbsG, fGoal: t.fatG),
       if (day == today)
         CompanionSlot(
           reaction: reactTo(
             CompanionSignals(
               kcal: kcal,
-              kcalGoal: s.calorieGoal,
+              kcalGoal: t.kcal,
               proteinG: p,
-              proteinGoal: s.proteinGoalG,
+              proteinGoal: t.proteinG,
               waterMl: waterMl,
               waterGoal: s.waterGoalMl,
               entriesToday: entries.length,
@@ -102,6 +107,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
             species: companion?.species ?? CompanionSpecies.sprig,
           ),
         ),
+      if (day == today) CompanionSkillCard(day: day),
       IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
@@ -144,7 +150,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
       if (!s.isPro)
         ProUpsellCard(
           title: 'Hit your target more often',
-          text: 'Pro adds full-week meal plans, 30-day insights, unlimited recipes and your Companion. 7 days free.',
+          text: 'Pro adds full-week meal plans, 30-day insights, unlimited recipes, your Companion and its special skill. 7 days free.',
           onTap: () => openPaywall(context, 'today'),
         ),
     ]);
@@ -218,13 +224,12 @@ class _DayPicker extends StatelessWidget {
 }
 
 class _Hero extends ConsumerWidget {
-  const _Hero({required this.kcal, required this.day, required this.dayPicker});
-  final int kcal, day;
+  const _Hero({required this.kcal, required this.day, required this.goal, required this.dayPicker, this.notes = const []});
+  final int kcal, day, goal;
+  final List<String> notes;
   final Widget dayPicker;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(settingsProvider);
-    final goal = s.calorieGoal;
     final left = goal - kcal;
     final frac = goal > 0 ? kcal / goal : 0.0;
     final status = kcal == 0
@@ -256,6 +261,18 @@ class _Hero extends ConsumerWidget {
                 child: Text(thousands(kcal), style: context.tt.displayMedium?.copyWith(fontSize: 52, height: 1.05)),
               ),
               Text('of ${thousands(goal)} kcal', style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant)),
+              if (notes.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(children: [
+                    const Icon(Icons.auto_awesome_rounded, size: 12, color: C.teal),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(notes.join(' · '),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: context.tt.labelSmall?.copyWith(color: C.teal, fontWeight: FontWeight.w600)),
+                    ),
+                  ]),
+                ),
               const SizedBox(height: 12),
               Row(children: [
                 Icon(Icons.local_fire_department_rounded, size: 18, color: left >= 0 ? C.lime : C.danger,

@@ -269,8 +269,8 @@ class CompanionSlot extends ConsumerWidget {
             const SizedBox(height: 2),
             Text(
                 isPro
-                    ? 'Pick a hero or spirit, or make one from a selfie. They cheer your goals.'
-                    : 'A fantasy companion that cheers your streaks and goals. Train together.',
+                    ? 'Pick a hero or spirit to cheer your goals and unlock its special skill.'
+                    : 'A fantasy companion that cheers your goals and unlocks a special skill.',
                 style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
           ]),
         ),
