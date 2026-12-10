@@ -458,6 +458,112 @@ void main() {
     });
   });
 
+  group('URL building and redirects', () {
+    const good = 'https://generativelanguage.googleapis.com/v1beta/openai';
+
+    test('endpoint(): exactly one slash, with or without a trailing slash on the base', () {
+      for (final base in ['$good/', good, '$good//', '  $good/  ', '$good/chat/completions', '$good/models/', 'generativelanguage.googleapis.com/v1beta/openai/', 'http://generativelanguage.googleapis.com/v1beta/openai/']) {
+        for (final path in ['chat/completions', '/chat/completions', 'images/generations', 'models', 'images/edits']) {
+          final u = AiHttp.endpoint(base, path).toString();
+          expect(u, '$good/${path.replaceAll(RegExp(r'^/+'), '')}', reason: 'base "$base" path "$path"');
+          expect(u.substring(8).contains('//'), isFalse, reason: 'no double slash in $u');
+        }
+      }
+      expect(AiHttp.endpoint('https://api.openai.com/v1/', 'chat/completions').toString(), 'https://api.openai.com/v1/chat/completions');
+      expect(AiHttp.endpoint('http://localhost:11434/v1', 'chat/completions').toString(), 'http://localhost:11434/v1/chat/completions');
+      expect(kGeminiBaseUrl.endsWith('/'), isTrue, reason: 'the default keeps its trailing slash');
+    });
+
+    test('Google web pages (AI Studio) are mapped to the Gemini API address and flagged in Settings', () {
+      for (final u in ['https://aistudio.google.com/apikey', 'https://aistudio.google.com/', 'https://ai.google.dev/gemini-api/docs', 'aistudio.google.com']) {
+        expect(AiHttp.endpoint(u, 'chat/completions').toString(), '$good/chat/completions', reason: u);
+        expect(AiHttp.baseUrlProblem(u), contains('Google web page'));
+      }
+      expect(AiHttp.baseUrlProblem(kGeminiBaseUrl), isNull);
+      expect(AiHttp.baseUrlProblem('https://api.openai.com/v1'), isNull);
+      expect(AiHttp.baseUrlProblem(''), isNotNull);
+      expect(const UserSettings(aiBaseUrl: 'https://aistudio.google.com/apikey').aiConfigured, isFalse, reason: 'still needs a key');
+    });
+
+    for (final base in [kGeminiBaseUrl, 'https://generativelanguage.googleapis.com/v1beta/openai']) {
+      test('vision call URL is exact for base "$base"; requests do not follow redirects', () async {
+        late http.Request seen;
+        final client = MockClient((req) async {
+          seen = req;
+          return http.Response(_chatReply(_salad), 200);
+        });
+        await RemoteFoodEstimator(baseUrl: base, model: 'gemini-3.8-flash', apiKey: _fakeKey, client: client).estimate(_jpeg, _fp);
+        expect(seen.url.toString(), 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+        expect(seen.followRedirects, isFalse);
+      });
+
+      test('portrait URL is exact for base "$base"', () async {
+        late http.BaseRequest seen;
+        final client = MockClient.streaming((req, stream) async {
+          seen = req;
+          await stream.drain<void>();
+          return http.StreamedResponse(Stream.value(utf8.encode('{"data":[{"b64_json":"iVBORw=="}]}')), 200);
+        });
+        await RemoteCompanionGenerator(baseUrl: base, apiKey: _fakeKey, model: 'm', client: client).generate(_jpeg, _fp);
+        expect(seen.url.toString(), 'https://generativelanguage.googleapis.com/v1beta/openai/images/generations');
+      });
+
+      test('Test connection URL is exact for base "$base"', () async {
+        late http.Request seen;
+        final client = MockClient((r) async {
+          seen = r;
+          return http.Response('{"data":[]}', 200);
+        });
+        expect(await AiHttp.testConnection(base, _fakeKey, client: client), startsWith('Connected'));
+        expect(seen.url.toString(), 'https://generativelanguage.googleapis.com/v1beta/openai/models');
+        expect(seen.followRedirects, isFalse);
+      });
+    }
+
+    test('a pasted AI Studio page address still reaches the real endpoint', () async {
+      late http.Request seen;
+      final client = MockClient((req) async {
+        seen = req;
+        return http.Response(_chatReply(_salad), 200);
+      });
+      await RemoteFoodEstimator(baseUrl: 'https://aistudio.google.com/apikey', model: 'gemini-3.8-flash', apiKey: _fakeKey, client: client).estimate(_jpeg, _fp);
+      expect(seen.url.toString(), 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+    });
+
+    test('a 302 from a wrong host is NOT followed (key stays put) and becomes a clear message', () async {
+      var calls = 0;
+      final client = MockClient((req) async {
+        calls++;
+        return http.Response('', 302, headers: {'location': 'https://accounts.google.com/ServiceLogin?x=1'});
+      });
+      await expectLater(
+          RemoteFoodEstimator(baseUrl: 'https://my-gateway.example/v1', model: 'm', apiKey: _fakeKey, client: client).estimate(_jpeg, _fp),
+          throwsA(isA<StateError>().having(
+              (e) => e.message, 'message', allOf(contains('HTTP 302'), contains('redirected to accounts.google.com'), contains('Settings → AI'), contains(kGeminiBaseUrl)))));
+      expect(calls, 1, reason: 'no redirect loop, no second request');
+    });
+
+    test('302 on portraits and on Test connection give the same clear message (no silent fallback)', () async {
+      http.Client redirect() => MockClient.streaming((req, stream) async {
+            await stream.drain<void>();
+            return http.StreamedResponse(const Stream.empty(), 302, headers: {'location': 'https://accounts.google.com/x'});
+          });
+      await expectLater(
+          RemoteCompanionGenerator(baseUrl: kGeminiBaseUrl, apiKey: 'k', model: 'm', client: redirect()).generate(_jpeg, _fp),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', contains('redirected'))));
+      final msg = await AiHttp.testConnection('https://my-gateway.example/v1', 'k',
+          client: MockClient((r) async => http.Response('', 302, headers: {'location': 'https://accounts.google.com/x'})));
+      expect(msg, allOf(contains('HTTP 302'), contains('redirected')));
+    });
+
+    test("Gemini's array-wrapped error body is shown (it used to be dropped)", () async {
+      final client = MockClient((_) async => http.Response('[{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}]', 400));
+      await expectLater(
+          RemoteFoodEstimator(baseUrl: kGeminiBaseUrl, model: 'gemini-3.8-flash', apiKey: 'bad', client: client).estimate(_jpeg, _fp),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', allOf(contains('HTTP 400'), contains('Please pass a valid API key')))));
+    });
+  });
+
   group('test connection', () {
     test('GET {base}/models with the key; reports success / 401 without billing anything', () async {
       late http.Request seen;

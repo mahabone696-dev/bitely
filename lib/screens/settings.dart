@@ -177,6 +177,11 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
                 initial: s.aiBaseUrl,
                 keyboardType: TextInputType.url,
                 onChanged: (v) => ctl.update((x) => x.copyWith(aiBaseUrl: v.trim()))),
+            if (AiHttp.baseUrlProblem(s.aiBaseUrl) case final problem?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, left: 4),
+                child: Text(problem, style: context.tt.bodySmall?.copyWith(color: context.cs.error)),
+              ),
             const SizedBox(height: 12),
             _TextSetting(
                 label: 'API key (stays on this device)',

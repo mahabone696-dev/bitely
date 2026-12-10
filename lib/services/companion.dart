@@ -227,11 +227,11 @@ class RemoteCompanionGenerator implements CompanionGenerator {
         'existing film, game or brand characters, logos or trademarks.';
   }
 
-  bool get usesGenerations => AiHttp.isGeminiHost(baseUrl);
+  bool get usesGenerations => AiHttp.isGeminiHost(AiHttp.base(baseUrl));
 
   /// The multipart request for the OpenAI-style edit route (exposed for tests).
   http.MultipartRequest buildRequest(Uint8List jpeg) {
-    final req = http.MultipartRequest('POST', Uri.parse('${AiHttp.base(baseUrl)}/images/edits'))
+    final req = http.MultipartRequest('POST', AiHttp.endpoint(baseUrl, 'images/edits'))
       ..fields['model'] = model.trim()
       ..fields['prompt'] = prompt
       ..fields['size'] = '1024x1024'
@@ -244,7 +244,7 @@ class RemoteCompanionGenerator implements CompanionGenerator {
   }
 
   /// The JSON request for the generations route (Gemini compat); exposed for tests.
-  http.Request buildGenerationRequest(CompanionSpecies sp) => http.Request('POST', Uri.parse('${AiHttp.base(baseUrl)}/images/generations'))
+  http.Request buildGenerationRequest(CompanionSpecies sp) => http.Request('POST', AiHttp.endpoint(baseUrl, 'images/generations'))
     ..headers['Content-Type'] = 'application/json'
     ..headers.addAll({if (apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${apiKey.trim()}'})
     ..body = jsonEncode({
@@ -265,6 +265,7 @@ class RemoteCompanionGenerator implements CompanionGenerator {
     http.Response resp;
     try {
       final req = usesGenerations ? buildGenerationRequest(mock.species) : buildRequest(jpeg);
+      req.followRedirects = false;
       resp = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 180)));
     } catch (e) {
       throw AiHttp.friendly('Portrait generation', e);

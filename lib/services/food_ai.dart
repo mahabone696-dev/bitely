@@ -210,7 +210,7 @@ class RemoteFoodEstimator implements FoodEstimator {
   /// non-OpenAI models reject those, so a 400 that mentions them is retried once without. Gemini 3 ignores `temperature`,
   /// so it is not sent there.
   Map<String, Object?> payload(Uint8List jpeg, {bool strict = true}) {
-    final gemini = AiHttp.isGeminiHost(baseUrl);
+    final gemini = AiHttp.isGeminiHost(AiHttp.base(baseUrl));
     return {
       'model': model.trim(),
       if (strict && !gemini) 'temperature': 0.2,
@@ -232,14 +232,12 @@ class RemoteFoodEstimator implements FoodEstimator {
     };
   }
 
-  Future<http.Response> _post(Map<String, Object?> body) => _client
-      .post(Uri.parse('${AiHttp.base(baseUrl)}/chat/completions'),
-          headers: {
-            'Content-Type': 'application/json',
-            if (apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${apiKey.trim()}',
-          },
-          body: jsonEncode(body))
-      .timeout(const Duration(seconds: 60));
+  Future<http.Response> _post(Map<String, Object?> body) => AiHttp.send(_client, 'POST', AiHttp.endpoint(baseUrl, 'chat/completions'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${apiKey.trim()}',
+      },
+      body: jsonEncode(body));
 
   @override
   Future<FoodEstimate> estimate(Uint8List jpeg, ImageFingerprint fingerprint) async {

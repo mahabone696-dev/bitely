@@ -24,7 +24,8 @@ const kImageModel = String.fromEnvironment('BITELY_IMAGE_MODEL', defaultValue: k
 /// Hosts that always need a key (a custom/self-hosted URL may run without one).
 bool isGeminiUrl(String url) => url.contains('generativelanguage.googleapis.com');
 bool isOpenAiUrl(String url) => url.contains('api.openai.com');
-bool aiHostNeedsKey(String url) => isGeminiUrl(url) || isOpenAiUrl(url);
+bool aiHostNeedsKey(String url) =>
+    isGeminiUrl(url) || isOpenAiUrl(url) || url.contains('aistudio.google.com') || url.contains('ai.google.dev');
 
 /// Everything the user configures, persisted in SharedPreferences (mirrors native UserSettings).
 class UserSettings {
