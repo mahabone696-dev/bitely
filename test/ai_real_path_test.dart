@@ -1,6 +1,8 @@
 // Real-AI path: with a base URL + key + model configured the app calls the OpenAI-compatible endpoints with the
 // right payload; without a key it stays on the on-device demo mock. All HTTP is mocked: no network, no cost.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:io';
 
 import 'package:bitely/app.dart';
@@ -74,6 +76,9 @@ Future<void> settle(WidgetTester t) async {
 void main() {
   sqfliteFfiInit();
   setUpAll(_loadFonts);
+  // Retry back-off never really waits in tests; individual tests record the waits they care about.
+  setUp(() => AiHttp.delay = (_) async {});
+  tearDown(() => AiHttp.delay = Future<void>.delayed);
 
   group('settings → which path runs', () {
     test('defaults: no key → demo mock for BOTH features, nothing configured', () {
@@ -561,6 +566,147 @@ void main() {
       await expectLater(
           RemoteFoodEstimator(baseUrl: kGeminiBaseUrl, model: 'gemini-3.8-flash', apiKey: 'bad', client: client).estimate(_jpeg, _fp),
           throwsA(isA<StateError>().having((e) => e.message, 'message', allOf(contains('HTTP 400'), contains('Please pass a valid API key')))));
+    });
+  });
+
+  group('retry with back-off (transient failures only)', () {
+    late List<Duration> waits;
+    setUp(() {
+      waits = [];
+      AiHttp.delay = (d) async => waits.add(d);
+    });
+
+    const overload = '[{"error":{"code":503,"message":"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.","status":"UNAVAILABLE"}}]';
+    const okBody = '{"choices":[{"message":{"role":"assistant","content":"{\\"dish_name\\":\\"Chicken Caesar salad\\",\\"portion\\":\\"1 bowl\\",\\"calories\\":410,\\"protein_g\\":32.5,\\"carbs_g\\":14,\\"fat_g\\":25}"}}]}';
+
+    /// Answers with [codes] in order (an int = HTTP status, an Object = thrown error); the last entry repeats.
+    (http.Client, List<String>) script(List<Object> steps, {Map<String, String> headers = const {}, String? ok}) {
+      final urls = <String>[];
+      var i = 0;
+      final c = MockClient.streaming((req, stream) async {
+        await stream.drain<void>();
+        urls.add(req.url.toString());
+        final step = steps[min(i, steps.length - 1)];
+        i++;
+        if (step is! int) throw step;
+        final body = step == 200 ? (ok ?? okBody) : (step == 503 ? overload : '{"error":{"message":"nope $step"}}');
+        return http.StreamedResponse(Stream.value(utf8.encode(body)), step, headers: headers);
+      });
+      return (c, urls);
+    }
+
+    RemoteFoodEstimator est(http.Client c) => RemoteFoodEstimator(baseUrl: kGeminiBaseUrl, model: 'gemini-3.8-flash', apiKey: _fakeKey, client: c);
+    RemoteCompanionGenerator gen(http.Client c, {String base = kGeminiBaseUrl}) => RemoteCompanionGenerator(baseUrl: base, apiKey: _fakeKey, model: 'm', client: c);
+    final pngBody = jsonEncode({'data': [{'b64_json': base64.encode(_jpeg)}]});
+
+    for (final code in [503, 429, 500, 502, 504]) {
+      test('photo: HTTP $code then 200 → retried once and succeeds', () async {
+        final (c, urls) = script([code, 200]);
+        final r = await est(c).estimate(_jpeg, _fp);
+        expect(r.calories, 410);
+        expect(urls.length, 2);
+        expect(urls.toSet(), {'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'});
+        expect(waits.length, 1);
+      });
+
+      test('portrait: HTTP $code twice, then 200 → succeeds on the 3rd attempt', () async {
+        final (c, urls) = script([code, code, 200], ok: pngBody);
+        final g = await gen(c, base: 'https://api.openai.com/v1').generate(_jpeg, _fp);
+        expect(g.isMock, isFalse);
+        expect(urls.length, 3);
+        expect(urls.every((u) => u == 'https://api.openai.com/v1/images/edits'), isTrue, reason: 'multipart request rebuilt for each attempt');
+        expect(waits.length, 2);
+      });
+    }
+
+    test('photo: transient network errors (timeout, connection reset, client exception) are retried', () async {
+      for (final err in <Object>[TimeoutException('t'), const SocketException('Connection reset by peer'), http.ClientException('Connection closed')]) {
+        waits.clear();
+        final (c, urls) = script([err, 200]);
+        final r = await est(c).estimate(_jpeg, _fp);
+        expect(r.calories, 410, reason: '$err');
+        expect(urls.length, 2, reason: '$err');
+      }
+    });
+
+    test('photo: network errors on every attempt → 3 attempts, then the clear "could not reach" message', () async {
+      final (c, urls) = script([const SocketException('Connection reset by peer')]);
+      await expectLater(est(c).estimate(_jpeg, _fp), throwsA(isA<StateError>().having((e) => e.message, 'm', contains('could not reach the AI server'))));
+      expect(urls.length, 3);
+      expect(waits.length, 2);
+    });
+
+    test('photo: 503 on every attempt → exactly 3 attempts, then the clear 503 message with the Google text', () async {
+      final (c, urls) = script([503]);
+      await expectLater(
+          est(c).estimate(_jpeg, _fp),
+          throwsA(isA<StateError>().having((e) => e.message, 'm', allOf(startsWith('Photo analysis failed (HTTP 503)'), contains('currently experiencing high demand')))));
+      expect(urls.length, 3);
+      expect(waits.length, 2);
+    });
+
+    test('portrait (OpenAI route): 503 on every attempt → 3 attempts, then the clear 503 message', () async {
+      final (c, urls) = script([503]);
+      await expectLater(gen(c, base: 'https://api.openai.com/v1').generate(_jpeg, _fp),
+          throwsA(isA<StateError>().having((e) => e.message, 'm', allOf(contains('Portrait generation failed (HTTP 503)'), contains('high demand')))));
+      expect(urls.length, 3);
+    });
+
+    test('portrait (Gemini route): 503 is retried; a final 503 is an error, not the paid-plan demo fallback', () async {
+      final (c, urls) = script([503]);
+      await expectLater(gen(c).generate(_jpeg, _fp), throwsA(isA<StateError>().having((e) => e.message, 'm', contains('HTTP 503'))));
+      expect(urls.length, 3);
+      expect(urls.first, 'https://generativelanguage.googleapis.com/v1beta/openai/images/generations');
+    });
+
+    for (final code in [400, 401, 403, 404, 301, 302, 307]) {
+      test('photo + portrait: HTTP $code fails fast (1 request, no wait)', () async {
+        final (c1, u1) = script([code]);
+        await expectLater(est(c1).estimate(_jpeg, _fp), throwsStateError);
+        expect(u1.length, 1);
+        final (c2, u2) = script([code]);
+        await expectLater(gen(c2, base: 'https://api.openai.com/v1').generate(_jpeg, _fp), throwsStateError);
+        expect(u2.length, 1);
+        expect(waits, isEmpty);
+      });
+    }
+
+    test('back-off: exponential ≈0.5 s then ≈1.5 s, each with up to 25 % jitter', () async {
+      final (c, _) = script([503]);
+      await expectLater(est(c).estimate(_jpeg, _fp), throwsStateError);
+      expect(waits.length, 2);
+      expect(waits[0].inMilliseconds, inInclusiveRange(500, 625));
+      expect(waits[1].inMilliseconds, inInclusiveRange(1500, 1875));
+    });
+
+    test('Retry-After (seconds) is honoured and capped at 10 s', () async {
+      final (c1, _) = script([503, 200], headers: {'retry-after': '2'});
+      await est(c1).estimate(_jpeg, _fp);
+      expect(waits, [const Duration(seconds: 2)]);
+      waits.clear();
+      final (c2, _) = script([429, 200], headers: {'retry-after': '120'});
+      await est(c2).estimate(_jpeg, _fp);
+      expect(waits, [const Duration(seconds: 10)]);
+    });
+
+    test('Retry-After as an HTTP date is honoured and capped; garbage falls back to back-off', () {
+      final now = DateTime.utc(2026, 12, 10, 10, 0, 0);
+      final soon = HttpDate.format(now.add(const Duration(seconds: 4)));
+      final late = HttpDate.format(now.add(const Duration(minutes: 5)));
+      expect(AiHttp.retryDelay(0, retryAfter: late).inSeconds, lessThanOrEqualTo(10), reason: 'a future HTTP date is capped at 10 s');
+      expect(AiHttp.parseRetryAfter(soon, now: now), const Duration(seconds: 4));
+      expect(AiHttp.parseRetryAfter(late, now: now), const Duration(minutes: 5));
+      expect(AiHttp.parseRetryAfter('soon-ish'), isNull);
+      expect(AiHttp.retryDelay(0, retryAfter: 'soon-ish', random: Random(1)).inMilliseconds, inInclusiveRange(500, 625));
+      expect(AiHttp.retryDelay(1, retryAfter: '0'), Duration.zero);
+    });
+
+    test('Test connection stays a single quick attempt even on 503', () async {
+      final (c, urls) = script([503]);
+      final msg = await AiHttp.testConnection(kGeminiBaseUrl, _fakeKey, client: c);
+      expect(msg, contains('503'));
+      expect(urls.length, 1);
+      expect(waits, isEmpty);
     });
   });
 

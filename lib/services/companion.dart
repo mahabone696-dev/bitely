@@ -264,9 +264,8 @@ class RemoteCompanionGenerator implements CompanionGenerator {
     final mock = MockCompanionGenerator().generateFor(fp); // species + colour (and the fallback if image access is missing)
     http.Response resp;
     try {
-      final req = usesGenerations ? buildGenerationRequest(mock.species) : buildRequest(jpeg);
-      req.followRedirects = false;
-      resp = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 180)));
+      resp = await AiHttp.sendWithRetry(_client, () => usesGenerations ? buildGenerationRequest(mock.species) : buildRequest(jpeg),
+          timeout: AiHttp.portraitTimeout);
     } catch (e) {
       throw AiHttp.friendly('Portrait generation', e);
     }

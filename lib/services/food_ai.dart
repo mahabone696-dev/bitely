@@ -232,12 +232,17 @@ class RemoteFoodEstimator implements FoodEstimator {
     };
   }
 
-  Future<http.Response> _post(Map<String, Object?> body) => AiHttp.send(_client, 'POST', AiHttp.endpoint(baseUrl, 'chat/completions'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${apiKey.trim()}',
-      },
-      body: jsonEncode(body));
+  /// POST chat/completions with the transient-failure retry policy (up to 3 attempts, exponential back-off + jitter,
+  /// `Retry-After` honoured and capped). 400/401/403/404 and 3xx are returned at once.
+  Future<http.Response> _post(Map<String, Object?> body) => AiHttp.sendWithRetry(
+      _client,
+      () => http.Request('POST', AiHttp.endpoint(baseUrl, 'chat/completions'))
+        ..headers.addAll({
+          'Content-Type': 'application/json',
+          if (apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${apiKey.trim()}',
+        })
+        ..body = jsonEncode(body),
+      timeout: AiHttp.visionTimeout);
 
   @override
   Future<FoodEstimate> estimate(Uint8List jpeg, ImageFingerprint fingerprint) async {

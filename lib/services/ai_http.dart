@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -68,11 +69,12 @@ class AiHttp {
   /// following it would also re-send the API key to another host. The caller turns 3xx into a clear message.
   static Future<http.Response> send(http.Client client, String method, Uri uri,
       {Map<String, String> headers = const {}, String? body, Duration timeout = const Duration(seconds: 60)}) async {
-    final req = http.Request(method, uri)
-      ..followRedirects = false
-      ..headers.addAll(headers);
-    if (body != null) req.body = body;
-    return http.Response.fromStream(await client.send(req).timeout(timeout));
+    http.Request build() {
+      final req = http.Request(method, uri)..headers.addAll(headers);
+      if (body != null) req.body = body;
+      return req;
+    }
+    return sendWithRetry(client, build, timeout: timeout, attempts: 1);
   }
 
   /// A clear, user-facing message for a non-2xx answer.
@@ -108,6 +110,84 @@ class AiHttp {
       return StateError('$what could not reach the AI server. Check the base URL in Settings → AI and your connection.');
     }
     return e;
+  }
+
+  // ---------------------------------------------------------------- retry policy
+  //
+  // Transient failures (Google-side overload, rate limits, gateway errors, dropped connections) are retried quietly;
+  // everything else fails fast with its clear message. Test connection stays a single quick attempt.
+
+  /// Total attempts for the photo scan and portrait calls (1 try + 2 retries).
+  static const maxAttempts = 3;
+
+  /// Per-request timeout for the photo → calorie scan.
+  static const visionTimeout = Duration(seconds: 30);
+
+  /// Per-request timeout for portrait generation (image models are slower).
+  static const portraitTimeout = Duration(seconds: 60);
+
+  /// Back-off before retry 1 and retry 2 (exponential, ×3), before jitter.
+  static const backoffSteps = [Duration(milliseconds: 500), Duration(milliseconds: 1500)];
+
+  /// Longest wait taken from a `Retry-After` header, so the UI never sits frozen for long.
+  static const maxRetryAfter = Duration(seconds: 10);
+
+  /// HTTP statuses worth retrying: 429 (rate limit / overload), 500, 502, 503, 504.
+  static bool isTransientStatus(int code) => const {429, 500, 502, 503, 504}.contains(code);
+
+  /// Transport failures worth retrying: timeouts, connection reset / refused / closed, TLS handshake errors.
+  static bool isTransientError(Object e) => e is TimeoutException || e is SocketException || e is HandshakeException || e is http.ClientException;
+
+  /// Parses `Retry-After` (delay-seconds or an HTTP date). Null when absent or unparseable.
+  static Duration? parseRetryAfter(String? value, {DateTime? now}) {
+    if (value == null) return null;
+    final v = value.trim();
+    if (v.isEmpty) return null;
+    final secs = int.tryParse(v);
+    if (secs != null) return Duration(seconds: max(0, secs));
+    try {
+      final d = HttpDate.parse(v).difference(now ?? DateTime.now());
+      return d.isNegative ? Duration.zero : d;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// How long to wait before retry number [retry] (0 = first retry). A `Retry-After` wins and is capped at
+  /// [maxRetryAfter]; otherwise the exponential step plus up to 25 % jitter (≈0.5–0.63 s, then ≈1.5–1.9 s).
+  static Duration retryDelay(int retry, {String? retryAfter, Random? random}) {
+    final ra = parseRetryAfter(retryAfter);
+    if (ra != null) return ra > maxRetryAfter ? maxRetryAfter : ra;
+    final step = backoffSteps[min(retry, backoffSteps.length - 1)];
+    final jitter = ((random ?? _rng).nextDouble() * 0.25 * step.inMilliseconds).round();
+    return step + Duration(milliseconds: jitter);
+  }
+
+  static final _rng = Random();
+
+  /// Sleep between attempts. Production always uses [Future.delayed]; tests replace it to record waits.
+  static Future<void> Function(Duration) delay = Future<void>.delayed;
+
+  /// Sends a request built by [buildRequest] (called afresh for every attempt, because a request can only be sent once)
+  /// and retries transient failures up to [attempts] times in total. Redirects are never followed. Returns the last
+  /// response (2xx, non-transient, or the last transient one after the attempts run out); rethrows the last transient
+  /// transport error if the final attempt fails that way.
+  static Future<http.Response> sendWithRetry(http.Client client, http.BaseRequest Function() buildRequest,
+      {Duration timeout = visionTimeout, int attempts = maxAttempts}) async {
+    for (var attempt = 0;; attempt++) {
+      final last = attempt >= attempts - 1;
+      http.Response r;
+      try {
+        final req = buildRequest()..followRedirects = false;
+        r = await http.Response.fromStream(await client.send(req).timeout(timeout));
+      } catch (e) {
+        if (last || !isTransientError(e)) rethrow;
+        await delay(retryDelay(attempt));
+        continue;
+      }
+      if (last || !isTransientStatus(r.statusCode)) return r;
+      await delay(retryDelay(attempt, retryAfter: r.headers['retry-after']));
+    }
   }
 
   /// Free connectivity/auth check: `GET {base}/models`. Returns a one-line human result. Never bills anything.
