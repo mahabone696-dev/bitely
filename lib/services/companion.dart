@@ -141,7 +141,9 @@ class GeneratedCompanion {
   final int bodyColor;
   final Uint8List? portraitPng;
   final bool isMock;
-  const GeneratedCompanion({required this.species, required this.bodyColor, this.portraitPng, required this.isMock});
+  /// Shown to the user when something worth knowing happened (for example the paid image API was not available).
+  final String? notice;
+  const GeneratedCompanion({required this.species, required this.bodyColor, this.portraitPng, required this.isMock, this.notice});
 }
 
 abstract class CompanionGenerator {
@@ -196,9 +198,14 @@ class MockCompanionGenerator implements CompanionGenerator {
   }
 }
 
-/// Real path: an OpenAI-compatible image-edit endpoint (`POST {base}/images/edits`, multipart/form-data) with the
-/// selfie as the `image` part. Uses the image base URL / key / model from Settings → AI; nothing is hardcoded.
-/// Only runs when the user has configured AI; on failure the error is shown (never a silent mock).
+/// Real path. Which image API is used depends on the configured provider:
+///  * OpenAI-style endpoints: `POST {base}/images/edits` (multipart) with the selfie as the `image` part.
+///  * Gemini (host `generativelanguage.googleapis.com`): its OpenAI-compatible layer has NO image-edit route, only
+///    `POST {base}/images/generations` (JSON: model, prompt, n, size, response_format). The selfie therefore cannot be
+///    sent; the portrait is generated from the companion archetype's style prompt alone (no face is used, nothing about
+///    the selfie is uploaded). Gemini image models are paid-only on the API, so a free-tier key gets a 4xx; in that case
+///    the on-device demo companion is returned together with a notice (never silently).
+/// Uses the image base URL / key / model from Settings → AI; nothing is hardcoded.
 class RemoteCompanionGenerator implements CompanionGenerator {
   RemoteCompanionGenerator({required this.baseUrl, required this.apiKey, required this.model, http.Client? client})
       : _client = client ?? http.Client();
@@ -211,7 +218,18 @@ class RemoteCompanionGenerator implements CompanionGenerator {
       'subtle magical particles, confident friendly expression, no text. Keep their hair colour and general vibe. '
       'Do not copy or reference any existing film, game or brand characters, logos or trademarks.';
 
-  /// The multipart request that will be sent (exposed for tests).
+  /// Prompt-only variant for providers that cannot take the selfie (Gemini compat): describes the archetype.
+  static String archetypePrompt(CompanionSpecies sp) {
+    final who = sp.isHuman ? 'a ${sp.label.toLowerCase()} character' : 'a cute ${sp.label.toLowerCase()} spirit creature (${sp.blurb.toLowerCase()})';
+    return 'Original fantasy companion portrait of $who: ${sp.blurb}. Premium digital painting, chest-up framing, '
+        'dramatic rim lighting with a neon glow, deep near-black background, subtle magical particles, '
+        'friendly confident expression, no text. Entirely original character design: do not copy or reference any '
+        'existing film, game or brand characters, logos or trademarks.';
+  }
+
+  bool get usesGenerations => AiHttp.isGeminiHost(baseUrl);
+
+  /// The multipart request for the OpenAI-style edit route (exposed for tests).
   http.MultipartRequest buildRequest(Uint8List jpeg) {
     final req = http.MultipartRequest('POST', Uri.parse('${AiHttp.base(baseUrl)}/images/edits'))
       ..fields['model'] = model.trim()
@@ -225,16 +243,40 @@ class RemoteCompanionGenerator implements CompanionGenerator {
     return req;
   }
 
+  /// The JSON request for the generations route (Gemini compat); exposed for tests.
+  http.Request buildGenerationRequest(CompanionSpecies sp) => http.Request('POST', Uri.parse('${AiHttp.base(baseUrl)}/images/generations'))
+    ..headers['Content-Type'] = 'application/json'
+    ..headers.addAll({if (apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${apiKey.trim()}'})
+    ..body = jsonEncode({
+      'model': model.trim(),
+      'prompt': archetypePrompt(sp),
+      'n': 1,
+      'size': '1024x1024',
+      'response_format': 'b64_json',
+    });
+
+  static const _paidNotice =
+      'Gemini image generation needs a paid Gemini API plan (the free tier has no image models), so KCALORA picked a companion on this phone instead. Enable billing on your Gemini key to get painted portraits.';
+
   @override
   Future<GeneratedCompanion> generate(Uint8List jpeg, ImageFingerprint fp) async {
-    if (model.trim().isEmpty) throw StateError('No image model set. Add one in Settings → AI (for example gpt-image-1).');
+    if (model.trim().isEmpty) throw StateError('No image model set. Add one in Settings → AI (for example $kImageModel).');
+    final mock = MockCompanionGenerator().generateFor(fp); // species + colour (and the fallback if image access is missing)
     http.Response resp;
     try {
-      resp = await http.Response.fromStream(await _client.send(buildRequest(jpeg)).timeout(const Duration(seconds: 180)));
+      final req = usesGenerations ? buildGenerationRequest(mock.species) : buildRequest(jpeg);
+      resp = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 180)));
     } catch (e) {
       throw AiHttp.friendly('Portrait generation', e);
     }
-    if (resp.statusCode < 200 || resp.statusCode >= 300) throw AiHttp.httpError('Portrait generation', resp);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      // Gemini: a free-tier / unbilled key is refused for image models (400/403/429). Say so and keep the demo companion.
+      if (usesGenerations && const {400, 403, 429}.contains(resp.statusCode)) {
+        final detail = AiHttp.httpError('Portrait generation', resp).message;
+        return GeneratedCompanion(species: mock.species, bodyColor: mock.bodyColor, isMock: true, notice: '$_paidNotice\n($detail)');
+      }
+      throw AiHttp.httpError('Portrait generation', resp);
+    }
     final Uint8List png;
     try {
       png = await portraitFromResponse(resp.body, _client);
@@ -243,8 +285,12 @@ class RemoteCompanionGenerator implements CompanionGenerator {
     } catch (e) {
       throw AiHttp.friendly('Portrait download', e);
     }
-    final mock = MockCompanionGenerator().generateFor(fp); // keeps a matching sprite + colour for small spots
-    return GeneratedCompanion(species: mock.species, bodyColor: mock.bodyColor, portraitPng: png, isMock: false);
+    return GeneratedCompanion(
+        species: mock.species,
+        bodyColor: mock.bodyColor,
+        portraitPng: png,
+        isMock: false,
+        notice: usesGenerations ? 'Painted from the ${mock.species.label} style. Gemini cannot use your selfie here, so your photo was not sent.' : null);
   }
 
   /// Accepts `data[0].b64_json` or `data[0].url`.

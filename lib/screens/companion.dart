@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/theme.dart';
+import '../services/ai_http.dart';
 import '../services/companion.dart';
 import '../services/food_ai.dart';
 import '../state/providers.dart';
@@ -31,6 +32,7 @@ class CompanionScreen extends ConsumerStatefulWidget {
 class _CompanionScreenState extends ConsumerState<CompanionScreen> {
   bool busy = false;
   String? error;
+  String? notice;
   late final TextEditingController name;
 
   @override
@@ -53,7 +55,10 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
   }
 
   Future<void> _generate(ImageSource src) async {
-    setState(() => error = null);
+    setState(() {
+      error = null;
+      notice = null;
+    });
     final bytes = await _pick(src);
     if (bytes == null || !mounted) return;
     setState(() => busy = true);
@@ -84,7 +89,10 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
         } catch (_) {}
       }
       name.text = n;
-      if (mounted) showSnack(context, '$n is ready! Active skill: ${g.species.skill.title}');
+      if (mounted) {
+        setState(() => notice = g.notice);
+        showSnack(context, '$n is ready! Active skill: ${g.species.skill.title}');
+      }
     } catch (e) {
       setState(() => error = '$e');
     } finally {
@@ -189,7 +197,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                         if (c.isDemo) const DemoBadge() else if (c.source == CompanionSource.ai) const DemoBadge(label: 'AI portrait'),
                       ]),
                       const SizedBox(height: 4),
-                      Text(c.source == CompanionSource.ai ? 'Generated from your selfie' : c.species.blurb,
+                      Text(c.source == CompanionSource.ai ? 'AI-painted ${c.species.label}' : c.species.blurb,
                           style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
                       const SizedBox(height: 10),
                       InkWell(
@@ -224,11 +232,18 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
             ]),
             const SizedBox(height: 14),
             s.imageConfigured
-                ? InfoBanner(
-                    icon: Icons.auto_awesome_rounded,
-                    accent: C.teal,
-                    title: 'Live · ${s.aiImageModel}',
-                    text: 'Your selfie is sent to the image endpoint you set in Settings to paint an original portrait.')
+                ? (AiHttp.isGeminiHost(s.imageBaseUrl)
+                    ? InfoBanner(
+                        icon: Icons.auto_awesome_rounded,
+                        accent: C.teal,
+                        title: 'Gemini · ${s.aiImageModel}',
+                        text:
+                            "Gemini paints a portrait in your companion's style. It can't take a photo as input here, so your selfie is not sent. Gemini image models need a paid plan; on a free key you get a demo companion instead.")
+                    : InfoBanner(
+                        icon: Icons.auto_awesome_rounded,
+                        accent: C.teal,
+                        title: 'Live · ${s.aiImageModel}',
+                        text: 'Your selfie is sent to the image endpoint you set in Settings to paint an original portrait.'))
                 : const InfoBanner(
                     icon: Icons.science_rounded,
                     title: 'Demo mode · on-device',
@@ -247,6 +262,10 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
             if (error != null) ...[
               const SizedBox(height: 10),
               Text(error!, style: context.tt.bodySmall?.copyWith(color: context.cs.error)),
+            ],
+            if (notice != null) ...[
+              const SizedBox(height: 10),
+              Text(notice!, style: context.tt.bodySmall?.copyWith(color: context.cs.tertiary)),
             ],
           ]),
         ),

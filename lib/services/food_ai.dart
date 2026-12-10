@@ -206,26 +206,31 @@ class RemoteFoodEstimator implements FoodEstimator {
   final String baseUrl, model, apiKey;
   final http.Client _client;
 
-  /// [strict] adds `temperature` and `response_format`; some newer / non-OpenAI models reject those, so a 400 that
-  /// mentions them is retried once without.
-  Map<String, Object?> payload(Uint8List jpeg, {bool strict = true}) => {
-        'model': model.trim(),
-        if (strict) 'temperature': 0.2,
-        if (strict) 'response_format': {'type': 'json_object'},
-        'messages': [
-          {'role': 'system', 'content': EstimateParser.systemPrompt},
-          {
-            'role': 'user',
-            'content': [
-              {'type': 'text', 'text': 'Estimate the nutrition of this meal.'},
-              {
-                'type': 'image_url',
-                'image_url': {'url': 'data:image/jpeg;base64,${base64.encode(jpeg)}', 'detail': 'low'}
-              },
-            ]
-          },
-        ],
-      };
+  /// [strict] adds `temperature` / `response_format` (and, on Gemini, `reasoning_effort: low` for speed); some newer or
+  /// non-OpenAI models reject those, so a 400 that mentions them is retried once without. Gemini 3 ignores `temperature`,
+  /// so it is not sent there.
+  Map<String, Object?> payload(Uint8List jpeg, {bool strict = true}) {
+    final gemini = AiHttp.isGeminiHost(baseUrl);
+    return {
+      'model': model.trim(),
+      if (strict && !gemini) 'temperature': 0.2,
+      if (strict) 'response_format': {'type': 'json_object'},
+      if (strict && gemini) 'reasoning_effort': 'low',
+      'messages': [
+        {'role': 'system', 'content': EstimateParser.systemPrompt},
+        {
+          'role': 'user',
+          'content': [
+            {'type': 'text', 'text': 'Estimate the nutrition of this meal.'},
+            {
+              'type': 'image_url',
+              'image_url': {'url': 'data:image/jpeg;base64,${base64.encode(jpeg)}', if (!gemini) 'detail': 'low'}
+            },
+          ]
+        },
+      ],
+    };
+  }
 
   Future<http.Response> _post(Map<String, Object?> body) => _client
       .post(Uri.parse('${AiHttp.base(baseUrl)}/chat/completions'),
@@ -238,11 +243,11 @@ class RemoteFoodEstimator implements FoodEstimator {
 
   @override
   Future<FoodEstimate> estimate(Uint8List jpeg, ImageFingerprint fingerprint) async {
-    if (model.trim().isEmpty) throw StateError('No vision model set. Add one in Settings → AI (for example gpt-4o).');
+    if (model.trim().isEmpty) throw StateError('No vision model set. Add one in Settings → AI (for example gemini-3.8-flash).');
     http.Response resp;
     try {
       resp = await _post(payload(jpeg));
-      if (resp.statusCode == 400 && RegExp('temperature|response_format').hasMatch(resp.body)) {
+      if (resp.statusCode == 400 && RegExp('temperature|response_format|reasoning_effort').hasMatch(resp.body)) {
         resp = await _post(payload(jpeg, strict: false));
       }
     } catch (e) {

@@ -31,8 +31,15 @@ Optional AI defaults at build time (nothing is hardcoded; the key defaults to em
 
 ```bash
 flutter run --dart-define=BITELY_AI_BASE_URL=https://your-backend.example/v1 \
-            --dart-define=BITELY_AI_MODEL=gpt-4o --dart-define=BITELY_AI_KEY=...   # dev runs only; never for a release build
+            --dart-define=BITELY_AI_MODEL=gemini-3.8-flash --dart-define=BITELY_AI_KEY=...   # dev runs only; never for a release build
 ```
+
+Defaults are **Google Gemini** through its OpenAI-compatible endpoint (`https://generativelanguage.googleapis.com/v1beta/openai/`,
+vision model `gemini-3.8-flash`, image model `gemini-3.1-flash-lite-image`), so you only paste a key from
+<https://aistudio.google.com/apikey> in **Settings → AI** (an "OpenAI" preset button switches the URL and model names). Photo calories
+run on Gemini's free tier. Gemini image models are paid-only on the API: on a free key the companion screen falls back to the
+on-device demo companion and says why. On Gemini the portrait is prompt-only (the compat layer has no image-edit route, so the
+selfie is not sent); on OpenAI-style endpoints the selfie goes to `/images/edits`.
 
 Normally you enter these on the phone in **Settings → AI**: API base URL, API key, vision/chat model, image model, plus an
 optional separate image server/key. The release build ships no key. The key is stored on the device (SharedPreferences) and only

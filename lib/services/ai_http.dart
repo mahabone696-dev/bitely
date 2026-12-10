@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../data/settings.dart' show isGeminiUrl, isOpenAiUrl;
+
 /// Shared helpers for the two real-AI calls (photo → calories, selfie → portrait).
 /// Provider-agnostic: anything that speaks the OpenAI REST shape works. Nothing here knows a key; the key comes
 /// from Settings → AI at call time and is only ever sent as `Authorization: Bearer …` to the configured base URL.
@@ -17,8 +19,9 @@ class AiHttp {
     return u;
   }
 
-  /// True for the stock OpenAI host, which always needs a key. Other hosts (self-hosted, local gateways) may not.
-  static bool isOpenAiHost(String url) => url.contains('api.openai.com');
+  /// Provider detection by host. Gemini's OpenAI-compatible layer has no `/images/edits`, only `/images/generations`.
+  static bool isOpenAiHost(String url) => isOpenAiUrl(url);
+  static bool isGeminiHost(String url) => isGeminiUrl(url);
 
   /// A clear, user-facing message for a non-2xx answer.
   static StateError httpError(String what, http.Response r) {
@@ -30,7 +33,7 @@ class AiHttp {
     } catch (_) {}
     final hint = switch (r.statusCode) {
       401 => ' Check the API key in Settings → AI.',
-      403 => ' The key may not have access to this model (some image models need account verification).',
+      403 => ' The key may not have access to this model (image models usually need a paid plan or account verification).',
       404 => ' Check the base URL and the model name in Settings → AI.',
       429 => ' Rate limit or quota reached on your AI account.',
       _ => '',

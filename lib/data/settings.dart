@@ -1,13 +1,30 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// AI defaults. The release build ships NO key: kAiKey is empty unless a developer passes
+/// AI defaults: Google Gemini through its OpenAI-compatible endpoint (free-tier text/vision models), so a user only has to
+/// paste a key. The release build ships NO key: kAiKey is empty unless a developer passes
 /// `--dart-define=BITELY_AI_KEY=...` to their own debug run. Users enter their key in Settings → AI (stored on-device).
-const kAiBaseUrl = String.fromEnvironment('BITELY_AI_BASE_URL', defaultValue: 'https://api.openai.com/v1');
-const kAiModel = String.fromEnvironment('BITELY_AI_MODEL', defaultValue: 'gpt-4o');
+const kGeminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta/openai/';
+const kOpenAiBaseUrl = 'https://api.openai.com/v1';
+
+/// Vision model for photo → calories. `gemini-2.5-flash` is deprecated (auto-routed to gemini-3.5-flash-lite since
+/// 1 Dec 2026); `gemini-3.8-flash` is the current Flash model and is free of charge on the Gemini API free tier.
+const kGeminiVisionModel = 'gemini-3.8-flash';
+
+/// Image model for companion portraits. Gemini image generation is PAID (no free tier on the API).
+/// `gemini-2.5-flash-image` is deprecated (shutdown 2027-03-15); `gemini-3.1-flash-lite-image` is the cheapest current one.
+const kGeminiImageModel = 'gemini-3.1-flash-lite-image';
+
+const kAiBaseUrl = String.fromEnvironment('BITELY_AI_BASE_URL', defaultValue: kGeminiBaseUrl);
+const kAiModel = String.fromEnvironment('BITELY_AI_MODEL', defaultValue: kGeminiVisionModel);
 const kAiKey = String.fromEnvironment('BITELY_AI_KEY');
 
 /// Image model for the real selfie → companion path.
-const kImageModel = String.fromEnvironment('BITELY_IMAGE_MODEL', defaultValue: 'gpt-image-1');
+const kImageModel = String.fromEnvironment('BITELY_IMAGE_MODEL', defaultValue: kGeminiImageModel);
+
+/// Hosts that always need a key (a custom/self-hosted URL may run without one).
+bool isGeminiUrl(String url) => url.contains('generativelanguage.googleapis.com');
+bool isOpenAiUrl(String url) => url.contains('api.openai.com');
+bool aiHostNeedsKey(String url) => isGeminiUrl(url) || isOpenAiUrl(url);
 
 /// Everything the user configures, persisted in SharedPreferences (mirrors native UserSettings).
 class UserSettings {
@@ -72,14 +89,14 @@ class UserSettings {
 
   bool get signedIn => userId >= 0 || isGuest;
   static bool _ready(String url, String key, String model) =>
-      url.trim().isNotEmpty && model.trim().isNotEmpty && (key.trim().isNotEmpty || !url.contains('api.openai.com'));
+      url.trim().isNotEmpty && model.trim().isNotEmpty && (key.trim().isNotEmpty || !aiHostNeedsKey(url));
 
   /// Effective image endpoint/key (fall back to the main ones).
   String get imageBaseUrl => aiImageBaseUrl.trim().isEmpty ? aiBaseUrl : aiImageBaseUrl;
   String get imageApiKey => aiImageApiKey.trim().isEmpty ? aiApiKey : aiImageApiKey;
 
   /// Real photo→calorie path is on (otherwise the "Demo" mock runs). The stock OpenAI host needs a key; a custom
-  /// base URL (self-hosted / gateway) may run without one.
+  /// base URL (self-hosted / gateway) may run without one. Same for the Gemini host.
   bool get aiConfigured => !forceMock && _ready(aiBaseUrl, aiApiKey, aiModel);
 
   /// Real selfie→portrait path is on (otherwise the on-device "Demo" companion picker runs).
@@ -129,6 +146,15 @@ class UserSettings {
 
   static UserSettings load(SharedPreferences p) {
     const d = UserSettings();
+    // Older builds defaulted to OpenAI and saved those untouched defaults to disk. The first time this build loads such
+    // settings (marker absent, no key ever entered, values exactly the old OpenAI defaults), use the Gemini defaults.
+    final legacyOpenAiDefaults = !(p.getBool('aiDefaultsV2') ?? false) &&
+        (p.getString('aiApiKey') ?? '').isEmpty &&
+        (p.getString('aiImageApiKey') ?? '').isEmpty &&
+        p.getString('aiBaseUrl') == kOpenAiBaseUrl &&
+        const {'gpt-4o', 'gpt-4o-mini'}.contains(p.getString('aiModel')) &&
+        const {'gpt-image-1', null}.contains(p.getString('aiImageModel') ?? p.getString('companion_image_model')) &&
+        (p.getString('aiImageBaseUrl') ?? '').isEmpty;
     return UserSettings(
       calorieGoal: p.getInt('calorieGoal') ?? d.calorieGoal,
       proteinGoalG: p.getInt('proteinGoalG') ?? d.proteinGoalG,
@@ -136,11 +162,11 @@ class UserSettings {
       fatGoalG: p.getInt('fatGoalG') ?? d.fatGoalG,
       waterGoalMl: p.getInt('waterGoalMl') ?? d.waterGoalMl,
       weightGoalKg: p.getDouble('weightGoalKg') ?? d.weightGoalKg,
-      aiBaseUrl: p.getString('aiBaseUrl') ?? d.aiBaseUrl,
-      aiModel: p.getString('aiModel') ?? d.aiModel,
+      aiBaseUrl: legacyOpenAiDefaults ? d.aiBaseUrl : (p.getString('aiBaseUrl') ?? d.aiBaseUrl),
+      aiModel: legacyOpenAiDefaults ? d.aiModel : (p.getString('aiModel') ?? d.aiModel),
       aiApiKey: p.getString('aiApiKey') ?? d.aiApiKey,
       // companion_image_model: where the image model lived before it moved into Settings → AI
-      aiImageModel: p.getString('aiImageModel') ?? p.getString('companion_image_model') ?? d.aiImageModel,
+      aiImageModel: legacyOpenAiDefaults ? d.aiImageModel : (p.getString('aiImageModel') ?? p.getString('companion_image_model') ?? d.aiImageModel),
       aiImageBaseUrl: p.getString('aiImageBaseUrl') ?? d.aiImageBaseUrl,
       aiImageApiKey: p.getString('aiImageApiKey') ?? d.aiImageApiKey,
       forceMock: p.getBool('forceMock') ?? d.forceMock,
@@ -176,6 +202,7 @@ class UserSettings {
       p.setString('aiBaseUrl', aiBaseUrl),
       p.setString('aiModel', aiModel),
       p.setString('aiApiKey', aiApiKey),
+      p.setBool('aiDefaultsV2', true),
       p.setString('aiImageModel', aiImageModel),
       p.setString('aiImageBaseUrl', aiImageBaseUrl),
       p.setString('aiImageApiKey', aiImageApiKey),

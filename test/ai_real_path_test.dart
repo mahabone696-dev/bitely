@@ -82,8 +82,12 @@ void main() {
       expect(s.aiApiKey, isEmpty);
       expect(s.aiConfigured, isFalse);
       expect(s.imageConfigured, isFalse);
-      expect(s.aiModel, 'gpt-4o');
-      expect(s.aiImageModel, 'gpt-image-1');
+      // Gemini is the out-of-the-box provider; only a key has to be pasted.
+      expect(s.aiBaseUrl, 'https://generativelanguage.googleapis.com/v1beta/openai/');
+      expect(s.aiModel, 'gemini-3.8-flash');
+      expect(s.aiImageModel, 'gemini-3.1-flash-lite-image');
+      expect(s.aiImageBaseUrl, isEmpty);
+      expect(s.imageBaseUrl, s.aiBaseUrl);
     });
 
     Future<ProviderContainer> container(Map<String, Object> prefs, {http.Client? client}) async {
@@ -123,6 +127,8 @@ void main() {
     test('custom (self-hosted) base URL works without a key; stock OpenAI URL does not', () {
       expect(const UserSettings(aiBaseUrl: 'http://192.168.1.5:11434/v1').aiConfigured, isTrue);
       expect(const UserSettings(aiBaseUrl: 'https://api.openai.com/v1').aiConfigured, isFalse);
+      expect(const UserSettings().aiConfigured, isFalse, reason: 'Gemini host without a key = demo');
+      expect(const UserSettings(aiApiKey: 'k').aiConfigured, isTrue);
     });
 
     test('image server falls back to the main URL/key and can be overridden', () {
@@ -304,6 +310,151 @@ void main() {
       await expectLater(
           RemoteCompanionGenerator(baseUrl: 'https://h/v1', apiKey: 'k', model: 'm', client: client).generate(_jpeg, _fp),
           throwsA(isA<StateError>().having((e) => e.message, 'message', contains('without a usable picture'))));
+    });
+  });
+
+  group('Gemini (default provider)', () {
+    const gemini = 'https://generativelanguage.googleapis.com/v1beta/openai/';
+
+    test('vision: POST …/v1beta/openai/chat/completions, Bearer key, Gemini model, base64 image, no temperature/detail', () async {
+      late http.Request seen;
+      final client = MockClient((req) async {
+        seen = req;
+        return http.Response(_chatReply(_salad), 200);
+      });
+      final r = await RemoteFoodEstimator(baseUrl: gemini, model: 'gemini-3.8-flash', apiKey: _fakeKey, client: client).estimate(_jpeg, _fp);
+      expect(seen.url.toString(), 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+      expect(seen.headers['Authorization'], 'Bearer $_fakeKey');
+      final body = jsonDecode(seen.body) as Map<String, dynamic>;
+      expect(body['model'], 'gemini-3.8-flash');
+      expect(body.containsKey('temperature'), isFalse);
+      expect(body['reasoning_effort'], 'low');
+      expect(body['response_format'], {'type': 'json_object'});
+      final parts = (body['messages'] as List).last['content'] as List;
+      final img = parts.firstWhere((p) => p['type'] == 'image_url')['image_url'] as Map;
+      expect(img['url'], 'data:image/jpeg;base64,${base64.encode(_jpeg)}');
+      expect(img.containsKey('detail'), isFalse);
+      expect(r.isMock, isFalse);
+      expect(r.calories, 410);
+    });
+
+    test('vision: a 400 about reasoning_effort is retried once without it', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final client = MockClient((req) async {
+        final b = jsonDecode(req.body) as Map<String, dynamic>;
+        bodies.add(b);
+        return b.containsKey('reasoning_effort')
+            ? http.Response('{"error":{"message":"Unknown field reasoning_effort"}}', 400)
+            : http.Response(_chatReply(_salad), 200);
+      });
+      await RemoteFoodEstimator(baseUrl: gemini, model: 'gemini-3.8-flash', apiKey: _fakeKey, client: client).estimate(_jpeg, _fp);
+      expect(bodies.length, 2);
+      expect(bodies.last.containsKey('reasoning_effort'), isFalse);
+    });
+
+    test('portraits: Gemini host → /images/generations (JSON, prompt only), never /images/edits, selfie not sent', () async {
+      late http.BaseRequest seen;
+      late String body;
+      final png = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
+      final client = MockClient.streaming((req, stream) async {
+        seen = req;
+        body = utf8.decode(await stream.toBytes());
+        return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'data': [{'b64_json': base64.encode(png)}]}))), 200);
+      });
+      final g = await RemoteCompanionGenerator(baseUrl: gemini, apiKey: _fakeKey, model: 'gemini-3.1-flash-lite-image', client: client).generate(_jpeg, _fp);
+      expect(seen.url.toString(), 'https://generativelanguage.googleapis.com/v1beta/openai/images/generations');
+      expect(seen.headers['Authorization'], 'Bearer $_fakeKey');
+      final j = jsonDecode(body) as Map<String, dynamic>;
+      expect(j['model'], 'gemini-3.1-flash-lite-image');
+      expect(j['n'], 1);
+      expect(j['response_format'], 'b64_json');
+      expect(j['size'], '1024x1024');
+      expect(j['prompt'], RemoteCompanionGenerator.archetypePrompt(g.species));
+      expect(body.contains(base64.encode(_jpeg)), isFalse, reason: 'the selfie is not uploaded to Gemini');
+      expect(g.isMock, isFalse);
+      expect(g.portraitPng, png);
+      expect(g.notice, contains('not sent'));
+    });
+
+    test('portraits: archetype prompts are original, per species', () {
+      final prompts = {for (final sp in CompanionSpecies.values) RemoteCompanionGenerator.archetypePrompt(sp)};
+      expect(prompts.length, CompanionSpecies.values.length);
+      for (final p in prompts) {
+        expect(p, contains('Original'));
+        expect(p.toLowerCase(), isNot(contains('wisemeal')));
+      }
+    });
+
+    for (final code in [400, 403, 429]) {
+      test('portraits: free-tier key refused ($code) → demo companion + clear paid-plan notice (not silent)', () async {
+        final client = MockClient.streaming((req, stream) async {
+          await stream.drain<void>();
+          return http.StreamedResponse(Stream.value(utf8.encode('{"error":{"message":"image generation is not available on the free tier"}}')), code);
+        });
+        final g = await RemoteCompanionGenerator(baseUrl: gemini, apiKey: _fakeKey, model: 'gemini-3.1-flash-lite-image', client: client).generate(_jpeg, _fp);
+        expect(g.isMock, isTrue);
+        expect(g.portraitPng, isNull);
+        expect(g.notice, allOf(contains('paid Gemini API plan'), contains('$code')));
+      });
+    }
+
+    test('portraits: Gemini 401 (bad key) still throws; OpenAI 403 still throws (no silent fallback there)', () async {
+      http.Client c(int code) => MockClient.streaming((req, stream) async {
+            await stream.drain<void>();
+            return http.StreamedResponse(Stream.value(utf8.encode('{"error":{"message":"nope"}}')), code);
+          });
+      await expectLater(RemoteCompanionGenerator(baseUrl: gemini, apiKey: 'k', model: 'm', client: c(401)).generate(_jpeg, _fp), throwsStateError);
+      await expectLater(RemoteCompanionGenerator(baseUrl: 'https://api.openai.com/v1', apiKey: 'k', model: 'm', client: c(403)).generate(_jpeg, _fp), throwsStateError);
+    });
+
+    test('routing per provider: OpenAI/other → /images/edits (multipart); Gemini → /images/generations', () {
+      expect(RemoteCompanionGenerator(baseUrl: 'https://api.openai.com/v1', apiKey: 'k', model: 'gpt-image-1').usesGenerations, isFalse);
+      expect(RemoteCompanionGenerator(baseUrl: 'https://llm.example/v1', apiKey: 'k', model: 'm').usesGenerations, isFalse);
+      expect(RemoteCompanionGenerator(baseUrl: gemini, apiKey: 'k', model: 'm').usesGenerations, isTrue);
+      expect(RemoteCompanionGenerator(baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', apiKey: 'k', model: 'm').buildGenerationRequest(CompanionSpecies.mage).url.toString(),
+          'https://generativelanguage.googleapis.com/v1beta/openai/images/generations');
+    });
+
+    test('no key → demo mock for both features through the providers (Gemini defaults)', () async {
+      SharedPreferences.setMockInitialValues({});
+      final p = await SharedPreferences.getInstance();
+      final c = ProviderContainer(overrides: [prefsProvider.overrideWithValue(p)]);
+      addTearDown(c.dispose);
+      expect(c.read(settingsProvider).aiBaseUrl, gemini);
+      expect(c.read(estimatorProvider), isA<MockFoodEstimator>());
+      expect(c.read(companionGeneratorProvider), isA<MockCompanionGenerator>());
+    });
+
+    test('with a key: Gemini defaults flow into the real estimator and the real generator', () async {
+      SharedPreferences.setMockInitialValues({'aiApiKey': _fakeKey});
+      final p = await SharedPreferences.getInstance();
+      late http.BaseRequest seen;
+      final client = MockClient.streaming((req, stream) async {
+        seen = req;
+        await stream.drain<void>();
+        return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'choices': [{'message': {'content': jsonEncode(_salad)}}]}))), 200);
+      });
+      final c = ProviderContainer(overrides: [prefsProvider.overrideWithValue(p), aiHttpClientProvider.overrideWithValue(client)]);
+      addTearDown(c.dispose);
+      await c.read(estimatorProvider).estimate(_jpeg, _fp);
+      expect(seen.url.toString(), 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+      final g = c.read(companionGeneratorProvider) as RemoteCompanionGenerator;
+      expect(g.usesGenerations, isTrue);
+      expect(g.model, 'gemini-3.1-flash-lite-image');
+    });
+
+    test('upgrade: untouched old OpenAI defaults saved by earlier builds move to Gemini; a real OpenAI setup is kept', () async {
+      SharedPreferences.setMockInitialValues({'aiBaseUrl': 'https://api.openai.com/v1', 'aiModel': 'gpt-4o', 'aiApiKey': ''});
+      var p = await SharedPreferences.getInstance();
+      final up = UserSettings.load(p);
+      expect([up.aiBaseUrl, up.aiModel, up.aiImageModel], [kGeminiBaseUrl, kGeminiVisionModel, kGeminiImageModel]);
+      await up.save(p);
+      // after one save the marker is set: choosing OpenAI on purpose (no key yet) now sticks
+      await up.copyWith(aiBaseUrl: 'https://api.openai.com/v1', aiModel: 'gpt-4o', aiImageModel: 'gpt-image-1').save(p);
+      expect(UserSettings.load(p).aiBaseUrl, 'https://api.openai.com/v1');
+      SharedPreferences.setMockInitialValues({'aiBaseUrl': 'https://api.openai.com/v1', 'aiModel': 'gpt-4o', 'aiApiKey': _fakeKey});
+      p = await SharedPreferences.getInstance();
+      expect(UserSettings.load(p).aiBaseUrl, 'https://api.openai.com/v1', reason: 'user with a key keeps OpenAI');
     });
   });
 

@@ -164,7 +164,14 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
             _StatusPill(s.aiConfigured, 'Photo scan · ${s.aiModel}'),
             const SizedBox(height: 6),
             _StatusPill(s.imageConfigured, 'Portraits · ${s.aiImageModel}', offLabel: 'Portraits · demo (on-device)'),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(
+                  child: _PresetButton('Gemini (free key)', selected: isGeminiUrl(s.aiBaseUrl), onTap: () => _preset(ctl, s, gemini: true))),
+              const SizedBox(width: 10),
+              Expanded(child: _PresetButton('OpenAI', selected: isOpenAiUrl(s.aiBaseUrl), onTap: () => _preset(ctl, s, gemini: false))),
+            ]),
+            const SizedBox(height: 14),
             _TextSetting(
                 label: 'API base URL (OpenAI-compatible)',
                 initial: s.aiBaseUrl,
@@ -178,12 +185,12 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
                 onChanged: (v) => ctl.update((x) => x.copyWith(aiApiKey: v.trim()))),
             const SizedBox(height: 12),
             _TextSetting(
-                label: 'Vision / chat model (e.g. gpt-4o)',
+                label: 'Vision / chat model (e.g. gemini-3.8-flash)',
                 initial: s.aiModel,
                 onChanged: (v) => ctl.update((x) => x.copyWith(aiModel: v.trim()))),
             const SizedBox(height: 12),
             _TextSetting(
-                label: 'Image model (e.g. gpt-image-1)',
+                label: 'Image model (paid: e.g. gemini-3.1-flash-lite-image)',
                 initial: s.aiImageModel,
                 onChanged: (v) => ctl.update((x) => x.copyWith(aiImageModel: v.trim()))),
             const SizedBox(height: 4),
@@ -229,7 +236,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
               ]),
             ),
             const SizedBox(height: 12),
-            Text('Works with any OpenAI-compatible provider. With the stock OpenAI URL a key is required; leave the key empty only for a self-hosted server. With no key set, KCALORA stays in Demo mode. Your key is kept on this phone and only sent to the URL above.',
+            Text('Default: Google Gemini. Paste a key from aistudio.google.com/apikey: photo calories run on the free tier. Portraits need a paid Gemini plan (Gemini has no free image generation); without it you get a demo companion. Any OpenAI-compatible provider works too. With no key, KCALORA stays in Demo mode. Your key is kept on this phone and only sent to the URL above.',
                 style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
           ]),
         ),
@@ -240,6 +247,22 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
         ),
       ]),
     );
+  }
+
+  /// Fills base URL + models for a provider. The key is cleared when the provider changes so a key is never sent to the wrong host.
+  void _preset(SettingsController ctl, UserSettings s, {required bool gemini}) {
+    final had = s.aiApiKey.isNotEmpty || s.aiImageApiKey.isNotEmpty;
+    ctl.update((x) => x.copyWith(
+          aiBaseUrl: gemini ? kGeminiBaseUrl : kOpenAiBaseUrl,
+          aiModel: gemini ? kGeminiVisionModel : 'gpt-4o',
+          aiImageModel: gemini ? kGeminiImageModel : 'gpt-image-1',
+          aiImageBaseUrl: '',
+          aiImageApiKey: '',
+          aiApiKey: (gemini ? isGeminiUrl(x.aiBaseUrl) : isOpenAiUrl(x.aiBaseUrl)) ? x.aiApiKey : '',
+        ));
+    if (had && (gemini ? !isGeminiUrl(s.aiBaseUrl) : !isOpenAiUrl(s.aiBaseUrl))) {
+      showSnack(context, 'Switched provider: paste that provider’s API key.');
+    }
   }
 
   String _proStatus(UserSettings s) {
@@ -292,6 +315,17 @@ class _GoalChip extends StatelessWidget {
       );
 }
 
+class _PresetButton extends StatelessWidget {
+  const _PresetButton(this.label, {required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => selected
+      ? GradientButton(label, onPressed: onTap)
+      : SecondaryButton(label, onPressed: onTap);
+}
+
 class _StatusPill extends StatelessWidget {
   const _StatusPill(this.connected, this.label, {this.offLabel = 'Photo scan · demo (on-device)'});
   final bool connected;
@@ -327,6 +361,13 @@ class _TextSetting extends StatefulWidget {
 
 class _TextSettingState extends State<_TextSetting> {
   late final c = TextEditingController(text: widget.initial);
+  @override
+  void didUpdateWidget(_TextSetting old) {
+    super.didUpdateWidget(old);
+    // A provider preset changes the value from outside; typing keeps `initial` equal to the text, so this is a no-op.
+    if (widget.initial != old.initial && widget.initial != c.text) c.text = widget.initial;
+  }
+
   @override
   void dispose() {
     c.dispose();
