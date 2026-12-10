@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -60,11 +61,15 @@ final billingProvider = Provider<BillingService>((ref) => MockBillingService(
 
 final mockEstimatorProvider = Provider((ref) => MockFoodEstimator());
 
+/// HTTP client for the real AI calls (null = a default client). Overridden with a mock client in tests so no real
+/// request is ever made.
+final aiHttpClientProvider = Provider<http.Client?>((ref) => null);
+
 /// Real vision model when configured (key or self-hosted base URL), otherwise the offline demo mock.
 final estimatorProvider = Provider<FoodEstimator>((ref) {
   final s = ref.watch(settingsProvider);
   if (!s.aiConfigured) return ref.watch(mockEstimatorProvider);
-  return RemoteFoodEstimator(baseUrl: s.aiBaseUrl, model: s.aiModel, apiKey: s.aiApiKey);
+  return RemoteFoodEstimator(baseUrl: s.aiBaseUrl, model: s.aiModel, apiKey: s.aiApiKey, client: ref.watch(aiHttpClientProvider));
 });
 final barcodeProvider = Provider((ref) => BarcodeLookup());
 final recipeImporterProvider = Provider((ref) => RecipeImporter());
@@ -120,8 +125,8 @@ final mockCompanionGeneratorProvider = Provider((ref) => MockCompanionGenerator(
 /// Real image model when AI is configured in Settings, otherwise the on-device demo.
 final companionGeneratorProvider = Provider<CompanionGenerator>((ref) {
   final s = ref.watch(settingsProvider);
-  if (!s.aiConfigured) return ref.watch(mockCompanionGeneratorProvider);
-  return RemoteCompanionGenerator(baseUrl: s.aiBaseUrl, apiKey: s.aiApiKey, model: ref.watch(companionStoreProvider).imageModel);
+  if (!s.imageConfigured) return ref.watch(mockCompanionGeneratorProvider);
+  return RemoteCompanionGenerator(baseUrl: s.imageBaseUrl, apiKey: s.imageApiKey, model: s.aiImageModel, client: ref.watch(aiHttpClientProvider));
 });
 
 /// Wall clock for time-of-day features (Night Guide, Light Day). Overridable in tests.

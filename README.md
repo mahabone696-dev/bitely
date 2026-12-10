@@ -31,11 +31,12 @@ Optional AI defaults at build time (nothing is hardcoded; the key defaults to em
 
 ```bash
 flutter run --dart-define=BITELY_AI_BASE_URL=https://your-backend.example/v1 \
-            --dart-define=BITELY_AI_MODEL=gpt-4o-mini --dart-define=BITELY_AI_KEY=...
+            --dart-define=BITELY_AI_MODEL=gpt-4o --dart-define=BITELY_AI_KEY=...   # dev runs only; never for a release build
 ```
 
-You can also enter these in **Settings → AI photo estimates**. In production, point the base URL at your own backend that
-holds the key, so no key ships inside the app.
+Normally you enter these on the phone in **Settings → AI**: API base URL, API key, vision/chat model, image model, plus an
+optional separate image server/key. The release build ships no key. The key is stored on the device (SharedPreferences) and only
+sent to the base URL you set. "Test connection" does a free `GET {base}/models`.
 
 ## What was ported (all persisted locally)
 
@@ -130,13 +131,14 @@ Reminders and check-ins are **in-app prompts** (Today / Add food) while KCALORA 
 
 * **AI photo estimates**: by default a deterministic **DEMO MOCK** (`MockFoodEstimator`). The same photo always gives the
   same sample dish, based on its average colour and checksum. The screen shows a "Demo mode" banner and a "Demo estimate" badge.
-  `RemoteFoodEstimator` (an OpenAI-compatible `/chat/completions` call with a base64 image) is wired in and used as soon as a
-  base URL and key are configured and "Always use demo mock" is off.
+  `RemoteFoodEstimator` (OpenAI-compatible `POST {base}/chat/completions`, base64 `image_url` part, JSON nutrition reply) runs
+  as soon as base URL + key + vision model are set and "Always use demo mock" is off. Failures show an error, never a silent
+  mock, and the Demo banner/badge disappear.
 * **Companion generation**: the default is an on-device **DEMO** (`MockCompanionGenerator`), badged "Demo" everywhere.
   It picks one of the 13 **original** preset companions from the photo's checksum and tints its glow with a pastel version of
   the photo's average colour. The selfie isn't uploaded or kept.
   `RemoteCompanionGenerator` (an OpenAI-compatible `POST {base}/images/edits` call with the selfie, default model `gpt-image-1`,
-  that reads `b64_json` or `url`) is wired in. It only runs when an AI base URL and key are set in **Settings → AI**
+  that reads `b64_json` or `url`) is wired in. It only runs when an AI base URL, key and image model are set in **Settings → AI**
   and "Always use demo mock" is off. No key is bundled, and the build never calls a paid API.
 * **Trailblazer steps**: "Demo sync" fills a deterministic sample step count on the device (badged *Demo steps*). Manual entry is the
   real path; no step sensor or health API is connected and nothing leaves the phone.

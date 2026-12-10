@@ -1,15 +1,21 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Build-time AI config (never commit a real key): flutter run --dart-define=BITELY_AI_KEY=...
+/// AI defaults. The release build ships NO key: kAiKey is empty unless a developer passes
+/// `--dart-define=BITELY_AI_KEY=...` to their own debug run. Users enter their key in Settings → AI (stored on-device).
 const kAiBaseUrl = String.fromEnvironment('BITELY_AI_BASE_URL', defaultValue: 'https://api.openai.com/v1');
-const kAiModel = String.fromEnvironment('BITELY_AI_MODEL', defaultValue: 'gpt-4o-mini');
+const kAiModel = String.fromEnvironment('BITELY_AI_MODEL', defaultValue: 'gpt-4o');
 const kAiKey = String.fromEnvironment('BITELY_AI_KEY');
+
+/// Image model for the real selfie → companion path.
+const kImageModel = String.fromEnvironment('BITELY_IMAGE_MODEL', defaultValue: 'gpt-image-1');
 
 /// Everything the user configures, persisted in SharedPreferences (mirrors native UserSettings).
 class UserSettings {
   final int calorieGoal, proteinGoalG, carbsGoalG, fatGoalG, waterGoalMl;
   final double weightGoalKg;
   final String aiBaseUrl, aiModel, aiApiKey;
+  /// Image generation can use its own endpoint/key/model; empty base URL / key = reuse the main ones.
+  final String aiImageModel, aiImageBaseUrl, aiImageApiKey;
   final bool forceMock;
   // session / onboarding
   final bool onboardingSeen;
@@ -40,6 +46,9 @@ class UserSettings {
     this.aiBaseUrl = kAiBaseUrl,
     this.aiModel = kAiModel,
     this.aiApiKey = kAiKey,
+    this.aiImageModel = kImageModel,
+    this.aiImageBaseUrl = '',
+    this.aiImageApiKey = '',
     this.forceMock = false,
     this.onboardingSeen = false,
     this.userId = -1,
@@ -62,12 +71,23 @@ class UserSettings {
   });
 
   bool get signedIn => userId >= 0 || isGuest;
-  bool get aiConfigured =>
-      !forceMock && aiBaseUrl.trim().isNotEmpty && (aiApiKey.trim().isNotEmpty || !aiBaseUrl.contains('api.openai.com'));
+  static bool _ready(String url, String key, String model) =>
+      url.trim().isNotEmpty && model.trim().isNotEmpty && (key.trim().isNotEmpty || !url.contains('api.openai.com'));
+
+  /// Effective image endpoint/key (fall back to the main ones).
+  String get imageBaseUrl => aiImageBaseUrl.trim().isEmpty ? aiBaseUrl : aiImageBaseUrl;
+  String get imageApiKey => aiImageApiKey.trim().isEmpty ? aiApiKey : aiImageApiKey;
+
+  /// Real photo→calorie path is on (otherwise the "Demo" mock runs). The stock OpenAI host needs a key; a custom
+  /// base URL (self-hosted / gateway) may run without one.
+  bool get aiConfigured => !forceMock && _ready(aiBaseUrl, aiApiKey, aiModel);
+
+  /// Real selfie→portrait path is on (otherwise the on-device "Demo" companion picker runs).
+  bool get imageConfigured => !forceMock && _ready(imageBaseUrl, imageApiKey, aiImageModel);
 
   UserSettings copyWith({
     int? calorieGoal, int? proteinGoalG, int? carbsGoalG, int? fatGoalG, int? waterGoalMl, double? weightGoalKg,
-    String? aiBaseUrl, String? aiModel, String? aiApiKey, bool? forceMock,
+    String? aiBaseUrl, String? aiModel, String? aiApiKey, String? aiImageModel, String? aiImageBaseUrl, String? aiImageApiKey, bool? forceMock,
     bool? onboardingSeen, int? userId, bool? isGuest, String? userName, String? userEmail,
     bool? goalsConfigured, String? sex, int? birthYear, double? heightCm, double? weightKg, int? activity,
     String? direction, double? rateKgPerWeek, bool? imperial,
@@ -83,6 +103,9 @@ class UserSettings {
         aiBaseUrl: aiBaseUrl ?? this.aiBaseUrl,
         aiModel: aiModel ?? this.aiModel,
         aiApiKey: aiApiKey ?? this.aiApiKey,
+        aiImageModel: aiImageModel ?? this.aiImageModel,
+        aiImageBaseUrl: aiImageBaseUrl ?? this.aiImageBaseUrl,
+        aiImageApiKey: aiImageApiKey ?? this.aiImageApiKey,
         forceMock: forceMock ?? this.forceMock,
         onboardingSeen: onboardingSeen ?? this.onboardingSeen,
         userId: userId ?? this.userId,
@@ -116,6 +139,10 @@ class UserSettings {
       aiBaseUrl: p.getString('aiBaseUrl') ?? d.aiBaseUrl,
       aiModel: p.getString('aiModel') ?? d.aiModel,
       aiApiKey: p.getString('aiApiKey') ?? d.aiApiKey,
+      // companion_image_model: where the image model lived before it moved into Settings → AI
+      aiImageModel: p.getString('aiImageModel') ?? p.getString('companion_image_model') ?? d.aiImageModel,
+      aiImageBaseUrl: p.getString('aiImageBaseUrl') ?? d.aiImageBaseUrl,
+      aiImageApiKey: p.getString('aiImageApiKey') ?? d.aiImageApiKey,
       forceMock: p.getBool('forceMock') ?? d.forceMock,
       onboardingSeen: p.getBool('onboardingSeen') ?? d.onboardingSeen,
       userId: p.getInt('userId') ?? d.userId,
@@ -149,6 +176,9 @@ class UserSettings {
       p.setString('aiBaseUrl', aiBaseUrl),
       p.setString('aiModel', aiModel),
       p.setString('aiApiKey', aiApiKey),
+      p.setString('aiImageModel', aiImageModel),
+      p.setString('aiImageBaseUrl', aiImageBaseUrl),
+      p.setString('aiImageApiKey', aiImageApiKey),
       p.setBool('forceMock', forceMock),
       p.setBool('onboardingSeen', onboardingSeen),
       p.setInt('userId', userId),

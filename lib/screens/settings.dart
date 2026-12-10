@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../data/settings.dart';
+import '../services/ai_http.dart';
 import '../services/csv_export.dart';
 import '../services/goal_calculator.dart';
 import '../state/providers.dart';
@@ -158,23 +159,60 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
         // ---- AI
         BitelyCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _CardTitle(Icons.auto_awesome_rounded, context.cs.tertiary, 'AI photo estimates', 'Connect a vision model'),
+            _CardTitle(Icons.auto_awesome_rounded, context.cs.tertiary, 'AI', 'Photo calories + companion portraits'),
             const SizedBox(height: 12),
-            _StatusPill(s.aiConfigured, s.aiModel),
+            _StatusPill(s.aiConfigured, 'Photo scan · ${s.aiModel}'),
+            const SizedBox(height: 6),
+            _StatusPill(s.imageConfigured, 'Portraits · ${s.aiImageModel}', offLabel: 'Portraits · demo (on-device)'),
             const SizedBox(height: 16),
             _TextSetting(
-                label: 'API base URL',
+                label: 'API base URL (OpenAI-compatible)',
                 initial: s.aiBaseUrl,
                 keyboardType: TextInputType.url,
                 onChanged: (v) => ctl.update((x) => x.copyWith(aiBaseUrl: v.trim()))),
-            const SizedBox(height: 12),
-            _TextSetting(label: 'Vision model', initial: s.aiModel, onChanged: (v) => ctl.update((x) => x.copyWith(aiModel: v.trim()))),
             const SizedBox(height: 12),
             _TextSetting(
                 label: 'API key (stays on this device)',
                 initial: s.aiApiKey,
                 obscure: true,
                 onChanged: (v) => ctl.update((x) => x.copyWith(aiApiKey: v.trim()))),
+            const SizedBox(height: 12),
+            _TextSetting(
+                label: 'Vision / chat model (e.g. gpt-4o)',
+                initial: s.aiModel,
+                onChanged: (v) => ctl.update((x) => x.copyWith(aiModel: v.trim()))),
+            const SizedBox(height: 12),
+            _TextSetting(
+                label: 'Image model (e.g. gpt-image-1)',
+                initial: s.aiImageModel,
+                onChanged: (v) => ctl.update((x) => x.copyWith(aiImageModel: v.trim()))),
+            const SizedBox(height: 4),
+            Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: EdgeInsets.zero,
+                title: Text('Different server for images (optional)', style: context.tt.titleSmall),
+                children: [
+                  _TextSetting(
+                      label: 'Image API base URL (blank = same as above)',
+                      initial: s.aiImageBaseUrl,
+                      keyboardType: TextInputType.url,
+                      onChanged: (v) => ctl.update((x) => x.copyWith(aiImageBaseUrl: v.trim()))),
+                  const SizedBox(height: 12),
+                  _TextSetting(
+                      label: 'Image API key (blank = same key)',
+                      initial: s.aiImageApiKey,
+                      obscure: true,
+                      onChanged: (v) => ctl.update((x) => x.copyWith(aiImageApiKey: v.trim()))),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+            SecondaryButton('Test connection (free)', icon: Icons.wifi_tethering_rounded, onPressed: () async {
+              final msg = await AiHttp.testConnection(s.aiBaseUrl, s.aiApiKey);
+              if (context.mounted) showSnack(context, msg);
+            }),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
@@ -183,7 +221,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('Always use demo mock', style: context.tt.titleSmall),
-                    Text('Ignore the key and use offline sample estimates',
+                    Text('Ignore the key and use offline demo estimates + demo companions',
                         style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
                   ]),
                 ),
@@ -191,7 +229,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
               ]),
             ),
             const SizedBox(height: 12),
-            Text('Shipping to users? Point the base URL at your own backend that holds the key, instead of storing a key on the phone.',
+            Text('Works with any OpenAI-compatible provider. With the stock OpenAI URL a key is required; leave the key empty only for a self-hosted server. With no key set, KCALORA stays in Demo mode. Your key is kept on this phone and only sent to the URL above.',
                 style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
           ]),
         ),
@@ -255,9 +293,9 @@ class _GoalChip extends StatelessWidget {
 }
 
 class _StatusPill extends StatelessWidget {
-  const _StatusPill(this.connected, this.model);
+  const _StatusPill(this.connected, this.label, {this.offLabel = 'Photo scan · demo (on-device)'});
   final bool connected;
-  final String model;
+  final String label, offLabel;
   @override
   Widget build(BuildContext context) {
     final c = connected ? context.cs.primary : context.cs.tertiary;
@@ -268,7 +306,7 @@ class _StatusPill extends StatelessWidget {
         Dot(c, 8),
         const SizedBox(width: 8),
         Flexible(
-          child: Text(connected ? 'Connected · $model' : 'Demo mode · no AI connected',
+          child: Text(connected ? 'Live · $label' : offLabel,
               style: context.tt.labelLarge?.copyWith(color: c), overflow: TextOverflow.ellipsis),
         ),
       ]),

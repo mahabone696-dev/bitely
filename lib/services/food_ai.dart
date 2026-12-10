@@ -6,6 +6,8 @@ import 'package:archive/archive.dart' show getCrc32;
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 
+import 'ai_http.dart';
+
 class FoodEstimate {
   final String dishName, portion;
   final int calories;
@@ -195,50 +197,64 @@ If the image does not contain food, return {"dish_name":"Not food","portion":"",
   }
 }
 
-/// Calls any OpenAI-compatible `/chat/completions` endpoint with a vision-capable model.
-/// For production, point [baseUrl] at your own proxy that holds the key; never ship a raw key in the app.
+/// Real path. Calls any OpenAI-compatible `POST {base}/chat/completions` with a vision-capable model: the photo goes
+/// as a base64 data URL in an `image_url` content part, and the reply is parsed as a JSON nutrition object.
+/// The key comes from Settings → AI at runtime; nothing is bundled. Errors surface to the UI (never a silent mock).
 class RemoteFoodEstimator implements FoodEstimator {
   RemoteFoodEstimator({required this.baseUrl, required this.model, required this.apiKey, http.Client? client})
       : _client = client ?? http.Client();
   final String baseUrl, model, apiKey;
   final http.Client _client;
 
+  /// [strict] adds `temperature` and `response_format`; some newer / non-OpenAI models reject those, so a 400 that
+  /// mentions them is retried once without.
+  Map<String, Object?> payload(Uint8List jpeg, {bool strict = true}) => {
+        'model': model.trim(),
+        if (strict) 'temperature': 0.2,
+        if (strict) 'response_format': {'type': 'json_object'},
+        'messages': [
+          {'role': 'system', 'content': EstimateParser.systemPrompt},
+          {
+            'role': 'user',
+            'content': [
+              {'type': 'text', 'text': 'Estimate the nutrition of this meal.'},
+              {
+                'type': 'image_url',
+                'image_url': {'url': 'data:image/jpeg;base64,${base64.encode(jpeg)}', 'detail': 'low'}
+              },
+            ]
+          },
+        ],
+      };
+
+  Future<http.Response> _post(Map<String, Object?> body) => _client
+      .post(Uri.parse('${AiHttp.base(baseUrl)}/chat/completions'),
+          headers: {
+            'Content-Type': 'application/json',
+            if (apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${apiKey.trim()}',
+          },
+          body: jsonEncode(body))
+      .timeout(const Duration(seconds: 60));
+
   @override
   Future<FoodEstimate> estimate(Uint8List jpeg, ImageFingerprint fingerprint) async {
-    final payload = {
-      'model': model,
-      'temperature': 0.2,
-      'response_format': {'type': 'json_object'},
-      'messages': [
-        {'role': 'system', 'content': EstimateParser.systemPrompt},
-        {
-          'role': 'user',
-          'content': [
-            {'type': 'text', 'text': 'Estimate the nutrition of this meal.'},
-            {
-              'type': 'image_url',
-              'image_url': {'url': 'data:image/jpeg;base64,${base64.encode(jpeg)}', 'detail': 'low'}
-            },
-          ]
-        },
-      ],
-    };
-    final base = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
-    final resp = await _client
-        .post(Uri.parse('$base/chat/completions'),
-            headers: {
-              'Content-Type': 'application/json',
-              if (apiKey.trim().isNotEmpty) 'Authorization': 'Bearer ${apiKey.trim()}',
-            },
-            body: jsonEncode(payload))
-        .timeout(const Duration(seconds: 60));
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      String? msg;
-      try {
-        msg = (jsonDecode(resp.body)['error'] as Map)['message']?.toString();
-      } catch (_) {}
-      throw StateError('AI request failed (${resp.statusCode})${msg != null ? ': $msg' : ''}');
+    if (model.trim().isEmpty) throw StateError('No vision model set. Add one in Settings → AI (for example gpt-4o).');
+    http.Response resp;
+    try {
+      resp = await _post(payload(jpeg));
+      if (resp.statusCode == 400 && RegExp('temperature|response_format').hasMatch(resp.body)) {
+        resp = await _post(payload(jpeg, strict: false));
+      }
+    } catch (e) {
+      throw AiHttp.friendly('Photo analysis', e);
     }
-    return EstimateParser.parse(EstimateParser.contentFromChatCompletion(resp.body));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) throw AiHttp.httpError('Photo analysis', resp);
+    try {
+      return EstimateParser.parse(EstimateParser.contentFromChatCompletion(resp.body));
+    } on FormatException {
+      throw StateError('The AI answered, but not in a format KCALORA could read. Try again, or pick a different vision model.');
+    } on TypeError {
+      throw StateError('The AI answered, but not in a format KCALORA could read. Try again, or pick a different vision model.');
+    }
   }
 }

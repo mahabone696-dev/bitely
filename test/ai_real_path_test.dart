@@ -1,0 +1,414 @@
+// Real-AI path: with a base URL + key + model configured the app calls the OpenAI-compatible endpoints with the
+// right payload; without a key it stays on the on-device demo mock. All HTTP is mocked: no network, no cost.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bitely/app.dart';
+import 'package:bitely/core/router.dart';
+import 'package:bitely/data/database.dart';
+import 'package:bitely/data/settings.dart';
+import 'package:bitely/services/ai_http.dart';
+import 'package:bitely/services/companion.dart';
+import 'package:bitely/services/food_ai.dart';
+import 'package:bitely/state/providers.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:bitely/data/models.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:bitely/screens/log.dart';
+
+const _fakeKey = 'test-key-not-real-123';
+final _jpeg = Uint8List.fromList(List.generate(64, (i) => i * 3 % 256));
+const _fp = ImageFingerprint(7, 100, 120, 90);
+
+String _chatReply(Map<String, Object?> nutrition, {bool fenced = false}) {
+  final content = fenced ? '```json\n${jsonEncode(nutrition)}\n```' : jsonEncode(nutrition);
+  return jsonEncode({
+    'choices': [
+      {'message': {'role': 'assistant', 'content': content}}
+    ]
+  });
+}
+
+const _salad = {
+  'dish_name': 'Chicken Caesar salad',
+  'portion': '1 bowl, ~320 g',
+  'calories': 410,
+  'protein_g': 32.5,
+  'carbs_g': 14,
+  'fat_g': 25,
+  'confidence': 0.82,
+  'notes': 'Dressing estimated',
+};
+
+Future<void> _loadFonts() async {
+  Future<ByteData> f(String path) async => ByteData.view((await File(path).readAsBytes()).buffer);
+  for (final (family, files) in [
+    ('Inter', ['inter_400', 'inter_500', 'inter_600', 'inter_700']),
+    ('InterDisplay', ['inter_display_600', 'inter_display_700', 'inter_display_800']),
+    ('BitelySymbols', ['symbols_fallback', 'symbols_fallback_bold']),
+  ]) {
+    final l = FontLoader(family);
+    for (final f0 in files) {
+      l.addFont(f('assets/fonts/$f0.ttf'));
+    }
+    await l.load();
+  }
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '/home/box/flutter';
+  final icons = FontLoader('MaterialIcons')..addFont(f('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf'));
+  await icons.load();
+}
+
+Future<void> settle(WidgetTester t) async {
+  for (var i = 0; i < 8; i++) {
+    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 80)));
+    await t.pump(const Duration(milliseconds: 300));
+  }
+}
+
+void main() {
+  sqfliteFfiInit();
+  setUpAll(_loadFonts);
+
+  group('settings → which path runs', () {
+    test('defaults: no key → demo mock for BOTH features, nothing configured', () {
+      const s = UserSettings();
+      expect(kAiKey, isEmpty, reason: 'the build must never carry a key');
+      expect(s.aiApiKey, isEmpty);
+      expect(s.aiConfigured, isFalse);
+      expect(s.imageConfigured, isFalse);
+      expect(s.aiModel, 'gpt-4o');
+      expect(s.aiImageModel, 'gpt-image-1');
+    });
+
+    Future<ProviderContainer> container(Map<String, Object> prefs, {http.Client? client}) async {
+      SharedPreferences.setMockInitialValues(prefs);
+      final p = await SharedPreferences.getInstance();
+      final c = ProviderContainer(overrides: [prefsProvider.overrideWithValue(p), aiHttpClientProvider.overrideWithValue(client)]);
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('no key → mock estimator + mock companion', () async {
+      final c = await container({});
+      expect(c.read(estimatorProvider), isA<MockFoodEstimator>());
+      expect(c.read(companionGeneratorProvider), isA<MockCompanionGenerator>());
+      final r = await c.read(estimatorProvider).estimate(_jpeg, _fp);
+      expect(r.isMock, isTrue);
+    });
+
+    test('key set → remote estimator + remote generator', () async {
+      final c = await container({'aiApiKey': _fakeKey});
+      expect(c.read(estimatorProvider), isA<RemoteFoodEstimator>());
+      expect(c.read(companionGeneratorProvider), isA<RemoteCompanionGenerator>());
+    });
+
+    test('"Always use demo mock" wins even with a key', () async {
+      final c = await container({'aiApiKey': _fakeKey, 'forceMock': true});
+      expect(c.read(estimatorProvider), isA<MockFoodEstimator>());
+      expect(c.read(companionGeneratorProvider), isA<MockCompanionGenerator>());
+    });
+
+    test('empty model → stays on demo (cannot call without a model)', () async {
+      final c = await container({'aiApiKey': _fakeKey, 'aiModel': '', 'aiImageModel': ''});
+      expect(c.read(estimatorProvider), isA<MockFoodEstimator>());
+      expect(c.read(companionGeneratorProvider), isA<MockCompanionGenerator>());
+    });
+
+    test('custom (self-hosted) base URL works without a key; stock OpenAI URL does not', () {
+      expect(const UserSettings(aiBaseUrl: 'http://192.168.1.5:11434/v1').aiConfigured, isTrue);
+      expect(const UserSettings(aiBaseUrl: 'https://api.openai.com/v1').aiConfigured, isFalse);
+    });
+
+    test('image server falls back to the main URL/key and can be overridden', () {
+      const a = UserSettings(aiBaseUrl: 'https://llm.example/v1', aiApiKey: 'k1');
+      expect(a.imageBaseUrl, 'https://llm.example/v1');
+      expect(a.imageApiKey, 'k1');
+      const b = UserSettings(aiBaseUrl: 'https://llm.example/v1', aiApiKey: 'k1', aiImageBaseUrl: 'https://img.example/v1', aiImageApiKey: 'k2');
+      expect(b.imageBaseUrl, 'https://img.example/v1');
+      expect(b.imageApiKey, 'k2');
+      expect(b.imageConfigured, isTrue);
+    });
+
+    test('image model saved by the older companion screen is carried over; settings round-trip', () async {
+      SharedPreferences.setMockInitialValues({'companion_image_model': 'my-image-model'});
+      final p = await SharedPreferences.getInstance();
+      expect(UserSettings.load(p).aiImageModel, 'my-image-model');
+      await const UserSettings(aiBaseUrl: 'https://x/v1', aiApiKey: 'k', aiModel: 'm', aiImageModel: 'im', aiImageBaseUrl: 'https://i/v1', aiImageApiKey: 'ik').save(p);
+      final back = UserSettings.load(p);
+      expect([back.aiBaseUrl, back.aiApiKey, back.aiModel, back.aiImageModel, back.aiImageBaseUrl, back.aiImageApiKey],
+          ['https://x/v1', 'k', 'm', 'im', 'https://i/v1', 'ik']);
+    });
+  });
+
+  group('photo → calories (chat completions + vision)', () {
+    test('POSTs to {base}/chat/completions with bearer key, model and base64 image; parses the JSON result', () async {
+      late http.Request seen;
+      final client = MockClient((req) async {
+        seen = req;
+        return http.Response(_chatReply(_salad), 200);
+      });
+      final est = RemoteFoodEstimator(baseUrl: 'https://llm.example/v1/', model: 'gpt-4o', apiKey: _fakeKey, client: client);
+      final r = await est.estimate(_jpeg, _fp);
+
+      expect(seen.method, 'POST');
+      expect(seen.url.toString(), 'https://llm.example/v1/chat/completions');
+      expect(seen.headers['Authorization'], 'Bearer $_fakeKey');
+      expect(seen.headers['Content-Type'], contains('application/json'));
+      final body = jsonDecode(seen.body) as Map<String, dynamic>;
+      expect(body['model'], 'gpt-4o');
+      expect(body['response_format'], {'type': 'json_object'});
+      final msgs = body['messages'] as List;
+      expect(msgs.first['role'], 'system');
+      final parts = msgs.last['content'] as List;
+      final image = parts.firstWhere((p) => p['type'] == 'image_url')['image_url']['url'] as String;
+      expect(image, 'data:image/jpeg;base64,${base64.encode(_jpeg)}');
+
+      expect(r.isMock, isFalse);
+      expect(r.dishName, 'Chicken Caesar salad');
+      expect(r.calories, 410);
+      expect(r.proteinG, 32.5);
+      expect(r.carbsG, 14);
+      expect(r.fatG, 25);
+      expect(r.confidence, closeTo(0.82, 1e-9));
+    });
+
+    test('tolerates ```json fences', () async {
+      final client = MockClient((_) async => http.Response(_chatReply(_salad, fenced: true), 200));
+      final r = await RemoteFoodEstimator(baseUrl: 'https://h/v1', model: 'm', apiKey: 'k', client: client).estimate(_jpeg, _fp);
+      expect(r.calories, 410);
+    });
+
+    test('no Authorization header when the key is empty (self-hosted)', () async {
+      late http.Request seen;
+      final client = MockClient((req) async {
+        seen = req;
+        return http.Response(_chatReply(_salad), 200);
+      });
+      await RemoteFoodEstimator(baseUrl: 'http://localhost:11434/v1', model: 'llava', apiKey: '', client: client).estimate(_jpeg, _fp);
+      expect(seen.headers.containsKey('Authorization'), isFalse);
+      expect(seen.url.toString(), 'http://localhost:11434/v1/chat/completions');
+    });
+
+    test('HTTP 401 → clear error, never a mock result', () async {
+      final client = MockClient((_) async => http.Response('{"error":{"message":"Incorrect API key provided"}}', 401));
+      final est = RemoteFoodEstimator(baseUrl: 'https://h/v1', model: 'm', apiKey: 'bad', client: client);
+      await expectLater(
+          est.estimate(_jpeg, _fp),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', allOf(contains('401'), contains('Incorrect API key'), contains('Settings → AI')))));
+    });
+
+    test('400 about temperature / response_format → retried once without them', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final client = MockClient((req) async {
+        final b = jsonDecode(req.body) as Map<String, dynamic>;
+        bodies.add(b);
+        if (b.containsKey('temperature')) {
+          return http.Response('{"error":{"message":"Unsupported value: \'temperature\' does not support 0.2"}}', 400);
+        }
+        return http.Response(_chatReply(_salad), 200);
+      });
+      final r = await RemoteFoodEstimator(baseUrl: 'https://h/v1', model: 'gpt-5', apiKey: 'k', client: client).estimate(_jpeg, _fp);
+      expect(bodies.length, 2);
+      expect(bodies.last.containsKey('temperature'), isFalse);
+      expect(bodies.last.containsKey('response_format'), isFalse);
+      expect(r.calories, 410);
+    });
+
+    test('network failure → readable error', () async {
+      final client = MockClient((_) async => throw const SocketException('no route'));
+      await expectLater(
+          RemoteFoodEstimator(baseUrl: 'https://h/v1', model: 'm', apiKey: 'k', client: client).estimate(_jpeg, _fp),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', contains('could not reach the AI server'))));
+    });
+
+    test('a reply that is not nutrition JSON → readable error', () async {
+      final client = MockClient((_) async => http.Response(jsonEncode({'choices': [{'message': {'content': 'Looks tasty!'}}]}), 200));
+      await expectLater(
+          RemoteFoodEstimator(baseUrl: 'https://h/v1', model: 'm', apiKey: 'k', client: client).estimate(_jpeg, _fp),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', contains('not in a format'))));
+    });
+
+    test('empty model name → error before any request', () async {
+      var calls = 0;
+      final client = MockClient((_) async {
+        calls++;
+        return http.Response('{}', 200);
+      });
+      await expectLater(RemoteFoodEstimator(baseUrl: 'https://h/v1', model: ' ', apiKey: 'k', client: client).estimate(_jpeg, _fp), throwsStateError);
+      expect(calls, 0);
+    });
+  });
+
+  group('selfie → portrait (image edits)', () {
+    final pngBytes = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+
+    test('POSTs multipart to {base}/images/edits with model, prompt and the selfie as image/jpeg; uses b64_json', () async {
+      late http.BaseRequest seen;
+      late String bodyText;
+      final client = MockClient.streaming((req, stream) async {
+        seen = req;
+        bodyText = latin1.decode(await stream.toBytes());
+        return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'data': [{'b64_json': base64.encode(pngBytes)}]}))), 200);
+      });
+      final g = await RemoteCompanionGenerator(baseUrl: 'https://img.example/v1/', apiKey: _fakeKey, model: 'gpt-image-1', client: client).generate(_jpeg, _fp);
+
+      expect(seen.method, 'POST');
+      expect(seen.url.toString(), 'https://img.example/v1/images/edits');
+      expect(seen.headers['Authorization'], 'Bearer $_fakeKey');
+      expect(seen.headers['content-type'], startsWith('multipart/form-data'));
+      expect(bodyText, contains('name="model"\r\n\r\ngpt-image-1'));
+      expect(bodyText, contains('name="prompt"'));
+      expect(bodyText, contains(RemoteCompanionGenerator.prompt));
+      expect(bodyText, contains('name="size"\r\n\r\n1024x1024'));
+      expect(bodyText, contains('name="quality"\r\n\r\nmedium'));
+      expect(bodyText, contains('name="image"; filename="selfie.jpg"'));
+      expect(bodyText, contains('content-type: image/jpeg'));
+      expect(g.isMock, isFalse);
+      expect(g.portraitPng, pngBytes);
+    });
+
+    test('non gpt-image model → no quality field; no key → no Authorization', () {
+      final req = RemoteCompanionGenerator(baseUrl: 'https://h/v1', apiKey: '', model: 'dall-e-2').buildRequest(_jpeg);
+      expect(req.fields.containsKey('quality'), isFalse);
+      expect(req.headers.containsKey('Authorization'), isFalse);
+      expect(req.fields['model'], 'dall-e-2');
+    });
+
+    test('data[0].url is downloaded', () async {
+      final png = await RemoteCompanionGenerator.portraitFromResponse(
+          jsonEncode({'data': [{'url': 'https://cdn.example/p.png'}]}), MockClient((r) async => http.Response.bytes(pngBytes, 200)));
+      expect(png, pngBytes);
+    });
+
+    test('HTTP 403 → clear error mentioning verification; never a mock portrait', () async {
+      final client = MockClient.streaming((req, stream) async {
+        await stream.drain<void>();
+        return http.StreamedResponse(Stream.value(utf8.encode('{"error":{"message":"Your organization must be verified"}}')), 403);
+      });
+      await expectLater(
+          RemoteCompanionGenerator(baseUrl: 'https://h/v1', apiKey: 'k', model: 'gpt-image-1', client: client).generate(_jpeg, _fp),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', allOf(contains('403'), contains('must be verified'), contains('verification')))));
+    });
+
+    test('200 without an image → readable error', () async {
+      final client = MockClient.streaming((req, stream) async {
+        await stream.drain<void>();
+        return http.StreamedResponse(Stream.value(utf8.encode('{"data":[]}')), 200);
+      });
+      await expectLater(
+          RemoteCompanionGenerator(baseUrl: 'https://h/v1', apiKey: 'k', model: 'm', client: client).generate(_jpeg, _fp),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', contains('without a usable picture'))));
+    });
+  });
+
+  group('test connection', () {
+    test('GET {base}/models with the key; reports success / 401 without billing anything', () async {
+      late http.Request seen;
+      final ok = MockClient((r) async {
+        seen = r;
+        return http.Response('{"data":[]}', 200);
+      });
+      expect(await AiHttp.testConnection('https://h/v1/', _fakeKey, client: ok), startsWith('Connected'));
+      expect(seen.method, 'GET');
+      expect(seen.url.toString(), 'https://h/v1/models');
+      expect(seen.headers['Authorization'], 'Bearer $_fakeKey');
+      final bad = MockClient((r) async => http.Response('{"error":{"message":"nope"}}', 401));
+      expect(await AiHttp.testConnection('https://h/v1', 'x', client: bad), allOf(contains('401'), contains('API key')));
+    });
+  });
+
+  group('Add food screen, real mode (full UI path: settings → provider → estimator → screen)', () {
+    late Uint8List photo;
+    setUpAll(() => photo = File('test/assets_sample.jpg').readAsBytesSync());
+
+    Future<(AppDatabase, SharedPreferences)> boot(Map<String, Object> ai) async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await AppDatabase.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+      final prefs = await SharedPreferences.getInstance();
+      final base = const UserSettings(onboardingSeen: true, userId: 1, goalsConfigured: true, isPro: true);
+      await base.copyWith(
+        aiApiKey: ai['key'] as String?,
+        aiBaseUrl: ai['base'] as String?,
+        aiModel: ai['model'] as String?,
+      ).save(prefs);
+      return (db, prefs);
+    }
+
+    Future<void> pump(WidgetTester t, AppDatabase db, SharedPreferences prefs, http.Client client) async {
+      t.view.physicalSize = const Size(1080, 2340);
+      t.view.devicePixelRatio = 2.625;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          prefsProvider.overrideWithValue(prefs),
+          aiHttpClientProvider.overrideWithValue(client),
+          routerProvider.overrideWith((ref) => buildRouter(ref, initialLocation: '/log?day=${todayEpochDay()}')),
+          photoPickerProvider.overrideWithValue((_) async => photo),
+        ],
+        child: const BitelyApp(),
+      ));
+      await settle(t);
+    }
+
+    testWidgets('key set: hits the configured endpoint, shows "AI estimate", no Demo banner', (t) async {
+      late (AppDatabase, SharedPreferences) b;
+      await t.runAsync(() async => b = await boot({'key': _fakeKey, 'base': 'https://llm.example/v1', 'model': 'gpt-4o'}));
+      final urls = <String>[];
+      final client = MockClient((req) async {
+        urls.add(req.url.toString());
+        return http.Response(_chatReply(_salad), 200);
+      });
+      await pump(t, b.$1, b.$2, client);
+      expect(find.byType(LogScreen), findsOneWidget);
+      expect(find.text('Demo mode'), findsNothing);
+      await t.tap(find.text('Take photo'));
+      await settle(t);
+      expect(urls, ['https://llm.example/v1/chat/completions']);
+      expect(find.text('AI estimate'), findsOneWidget);
+      expect(find.text('Demo estimate'), findsNothing);
+      expect(find.text('Chicken Caesar salad'), findsWidgets);
+      await t.pumpWidget(const SizedBox());
+      await t.runAsync(b.$1.close);
+    });
+
+    testWidgets('key set but the call fails: error text shown, NO mock estimate', (t) async {
+      late (AppDatabase, SharedPreferences) b;
+      await t.runAsync(() async => b = await boot({'key': _fakeKey, 'base': 'https://llm.example/v1', 'model': 'gpt-4o'}));
+      final client = MockClient((_) async => http.Response('{"error":{"message":"You exceeded your current quota"}}', 429));
+      await pump(t, b.$1, b.$2, client);
+      await t.tap(find.text('Take photo'));
+      await settle(t);
+      expect(find.textContaining('429'), findsOneWidget);
+      expect(find.textContaining('exceeded your current quota'), findsOneWidget);
+      expect(find.text('Demo estimate'), findsNothing);
+      expect(find.text('AI estimate'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await t.runAsync(b.$1.close);
+    });
+
+    testWidgets('no key: demo banner + mock estimate, zero HTTP calls', (t) async {
+      late (AppDatabase, SharedPreferences) b;
+      await t.runAsync(() async => b = await boot({}));
+      var calls = 0;
+      final client = MockClient((_) async {
+        calls++;
+        return http.Response('{}', 200);
+      });
+      await pump(t, b.$1, b.$2, client);
+      expect(find.text('Demo mode'), findsOneWidget);
+      await t.tap(find.text('Take photo'));
+      await settle(t);
+      expect(find.text('Demo estimate'), findsOneWidget);
+      expect(calls, 0);
+      await t.pumpWidget(const SizedBox());
+      await t.runAsync(b.$1.close);
+    });
+  });
+}

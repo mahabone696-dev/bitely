@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show MediaType;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/settings.dart' show kImageModel;
+import 'ai_http.dart';
 import 'food_ai.dart';
 
-/// Image model for the real selfie → companion path. Override with --dart-define=BITELY_IMAGE_MODEL=...
-const kImageModel = String.fromEnvironment('BITELY_IMAGE_MODEL', defaultValue: 'gpt-image-1');
+export '../data/settings.dart' show kImageModel;
 
 enum CompanionKind { human, spirit }
 
@@ -194,8 +196,9 @@ class MockCompanionGenerator implements CompanionGenerator {
   }
 }
 
-/// Real path: an OpenAI-compatible image-edit endpoint (POST {base}/images/edits, multipart) with the selfie.
-/// Uses the base URL + key from Settings; nothing is hardcoded. Only runs when the user has configured AI.
+/// Real path: an OpenAI-compatible image-edit endpoint (`POST {base}/images/edits`, multipart/form-data) with the
+/// selfie as the `image` part. Uses the image base URL / key / model from Settings → AI; nothing is hardcoded.
+/// Only runs when the user has configured AI; on failure the error is shown (never a silent mock).
 class RemoteCompanionGenerator implements CompanionGenerator {
   RemoteCompanionGenerator({required this.baseUrl, required this.apiKey, required this.model, http.Client? client})
       : _client = client ?? http.Client();
@@ -208,25 +211,38 @@ class RemoteCompanionGenerator implements CompanionGenerator {
       'subtle magical particles, confident friendly expression, no text. Keep their hair colour and general vibe. '
       'Do not copy or reference any existing film, game or brand characters, logos or trademarks.';
 
-  @override
-  Future<GeneratedCompanion> generate(Uint8List jpeg, ImageFingerprint fp) async {
-    final base = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
-    final req = http.MultipartRequest('POST', Uri.parse('$base/images/edits'))
-      ..fields['model'] = model
+  /// The multipart request that will be sent (exposed for tests).
+  http.MultipartRequest buildRequest(Uint8List jpeg) {
+    final req = http.MultipartRequest('POST', Uri.parse('${AiHttp.base(baseUrl)}/images/edits'))
+      ..fields['model'] = model.trim()
       ..fields['prompt'] = prompt
       ..fields['size'] = '1024x1024'
       ..fields['n'] = '1'
-      ..files.add(http.MultipartFile.fromBytes('image', jpeg, filename: 'selfie.jpg'));
+      // gpt-image-* accepts quality; other models (dall-e-2, third-party) may reject unknown fields.
+      ..files.add(http.MultipartFile.fromBytes('image', jpeg, filename: 'selfie.jpg', contentType: MediaType('image', 'jpeg')));
+    if (model.trim().startsWith('gpt-image')) req.fields['quality'] = 'medium';
     if (apiKey.trim().isNotEmpty) req.headers['Authorization'] = 'Bearer ${apiKey.trim()}';
-    final resp = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 120)));
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      String? msg;
-      try {
-        msg = (jsonDecode(resp.body)['error'] as Map)['message']?.toString();
-      } catch (_) {}
-      throw StateError('Image generation failed (${resp.statusCode})${msg != null ? ': $msg' : ''}');
+    return req;
+  }
+
+  @override
+  Future<GeneratedCompanion> generate(Uint8List jpeg, ImageFingerprint fp) async {
+    if (model.trim().isEmpty) throw StateError('No image model set. Add one in Settings → AI (for example gpt-image-1).');
+    http.Response resp;
+    try {
+      resp = await http.Response.fromStream(await _client.send(buildRequest(jpeg)).timeout(const Duration(seconds: 180)));
+    } catch (e) {
+      throw AiHttp.friendly('Portrait generation', e);
     }
-    final png = await portraitFromResponse(resp.body, _client);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) throw AiHttp.httpError('Portrait generation', resp);
+    final Uint8List png;
+    try {
+      png = await portraitFromResponse(resp.body, _client);
+    } on FormatException {
+      throw StateError('The image server answered without a usable picture. Check the image model in Settings → AI.');
+    } catch (e) {
+      throw AiHttp.friendly('Portrait download', e);
+    }
     final mock = MockCompanionGenerator().generateFor(fp); // keeps a matching sprite + colour for small spots
     return GeneratedCompanion(species: mock.species, bodyColor: mock.bodyColor, portraitPng: png, isMock: false);
   }

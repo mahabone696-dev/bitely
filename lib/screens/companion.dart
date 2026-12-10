@@ -32,19 +32,16 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
   bool busy = false;
   String? error;
   late final TextEditingController name;
-  late final TextEditingController model;
 
   @override
   void initState() {
     super.initState();
     name = TextEditingController(text: ref.read(companionProvider)?.name ?? '');
-    model = TextEditingController(text: ref.read(companionStoreProvider).imageModel);
   }
 
   @override
   void dispose() {
     name.dispose();
-    model.dispose();
     super.dispose();
   }
 
@@ -226,11 +223,11 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
               ),
             ]),
             const SizedBox(height: 14),
-            s.aiConfigured
+            s.imageConfigured
                 ? InfoBanner(
                     icon: Icons.auto_awesome_rounded,
                     accent: C.teal,
-                    title: 'Connected · ${model.text}',
+                    title: 'Live · ${s.aiImageModel}',
                     text: 'Your selfie is sent to the image endpoint you set in Settings to paint an original portrait.')
                 : const InfoBanner(
                     icon: Icons.science_rounded,
@@ -292,13 +289,13 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
         // ---- Advanced
         BitelyCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Image model', style: context.tt.titleMedium),
+            Text('AI portraits', style: context.tt.titleMedium),
             const SizedBox(height: 2),
-            Text('Uses the API base URL and key from Settings → AI. Nothing is sent in demo mode.',
+            Text('Uses the image server, key and model from Settings → AI. Nothing is sent in demo mode.',
                 style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
-            const SizedBox(height: 12),
-            BitelyTextField(
-                controller: model, label: 'Model (e.g. gpt-image-1)', onChanged: (v) => ref.read(companionStoreProvider).setImageModel(v)),
+            const SizedBox(height: 8),
+            Text('Image model: ${s.aiImageModel}',
+                style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
             if (c != null) ...[
               const SizedBox(height: 12),
               SizedBox(
