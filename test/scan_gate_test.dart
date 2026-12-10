@@ -1,5 +1,5 @@
-// Camera food scan gating: the first camera scan is free and silent for free users; from the second attempt on,
-// free users see the Pro paywall. Pro users scan without limit.
+// Photo food scan gating: the first photo scan (camera OR gallery) is free and silent for free users; from the second
+// photo scan attempt on, free users see the Pro paywall. Pro users scan without limit.
 import 'dart:io';
 import 'package:flutter/services.dart';
 
@@ -50,12 +50,12 @@ void main() {
 
   group('cameraScanAllowed', () {
     test('free user: first scan allowed, second blocked', () {
-      expect(cameraScanAllowed(isPro: false, freeScanUsed: false), isTrue);
-      expect(cameraScanAllowed(isPro: false, freeScanUsed: true), isFalse);
+      expect(photoScanAllowed(isPro: false, freeScanUsed: false), isTrue);
+      expect(photoScanAllowed(isPro: false, freeScanUsed: true), isFalse);
     });
     test('Pro: unlimited', () {
-      expect(cameraScanAllowed(isPro: true, freeScanUsed: false), isTrue);
-      expect(cameraScanAllowed(isPro: true, freeScanUsed: true), isTrue);
+      expect(photoScanAllowed(isPro: true, freeScanUsed: false), isTrue);
+      expect(photoScanAllowed(isPro: true, freeScanUsed: true), isTrue);
     });
   });
 
@@ -71,10 +71,10 @@ void main() {
     late Uint8List jpeg;
     setUpAll(() => jpeg = File('test/assets_sample.jpg').readAsBytesSync());
 
-    Future<(AppDatabase, SharedPreferences)> boot({required bool pro, bool used = false}) async {
+    Future<(AppDatabase, SharedPreferences)> boot({required bool pro, bool used = false, Map<String, Object> extra = const {}}) async {
       late AppDatabase db;
       late SharedPreferences prefs;
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({...extra});
       db = await AppDatabase.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
       prefs = await SharedPreferences.getInstance();
       await UserSettings(onboardingSeen: true, userId: 1, goalsConfigured: true, isPro: pro).save(prefs);
@@ -98,9 +98,14 @@ void main() {
       await settle(t);
     }
 
-    Future<void> tapCamera(WidgetTester t) async {
-      // The camera button reads "Take photo" before a photo and "Retake" after.
-      final b = find.text('Take photo').evaluate().isNotEmpty ? find.text('Take photo') : find.text('Retake');
+    Future<void> tapSource(WidgetTester t, String source) async {
+      Finder b;
+      if (source == 'gallery') {
+        b = find.text('Gallery');
+      } else {
+        // The camera button reads "Take photo" before a photo and "Retake" after.
+        b = find.text('Take photo').evaluate().isNotEmpty ? find.text('Take photo') : find.text('Retake');
+      }
       await t.ensureVisible(b);
       await t.tap(b);
       await settle(t);
@@ -113,13 +118,13 @@ void main() {
       await pumpLog(t, db, prefs);
       expect(find.byType(LogScreen), findsOneWidget);
 
-      await tapCamera(t); // first scan
+      await tapSource(t, 'camera'); // first scan
       expect(find.byType(PaywallScreen), findsNothing);
       expect(ScanGateStore(prefs).freeScanUsed, isTrue, reason: 'the free scan is recorded');
       expect(find.textContaining(RegExp('free scan|scans left', caseSensitive: false)), findsNothing,
           reason: 'no messaging about the free scan');
 
-      await tapCamera(t); // second attempt
+      await tapSource(t, 'camera'); // second attempt
       expect(find.byType(PaywallScreen), findsOneWidget);
 
       await t.pumpWidget(const SizedBox());
@@ -131,7 +136,7 @@ void main() {
       await t.runAsync(() async => b = await boot(pro: false, used: true));
       final (db, prefs) = b;
       await pumpLog(t, db, prefs);
-      await tapCamera(t);
+      await tapSource(t, 'camera');
       expect(find.byType(PaywallScreen), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await t.runAsync(db.close);
@@ -142,7 +147,7 @@ void main() {
       await t.runAsync(() async => b = await boot(pro: false));
       final (db, prefs) = b;
       await pumpLog(t, db, prefs, cancel: true);
-      await tapCamera(t);
+      await tapSource(t, 'camera');
       expect(find.byType(PaywallScreen), findsNothing);
       expect(ScanGateStore(prefs).freeScanUsed, isFalse);
       await t.pumpWidget(const SizedBox());
@@ -155,7 +160,52 @@ void main() {
       final (db, prefs) = b;
       await pumpLog(t, db, prefs);
       for (var i = 0; i < 3; i++) {
-        await tapCamera(t);
+        await tapSource(t, 'camera');
+        expect(find.byType(PaywallScreen), findsNothing);
+      }
+      expect(ScanGateStore(prefs).freeScanUsed, isFalse);
+      await t.pumpWidget(const SizedBox());
+      await t.runAsync(db.close);
+    });
+
+    for (final (first, second) in [('gallery', 'camera'), ('gallery', 'gallery'), ('camera', 'gallery')]) {
+      testWidgets('free user: first scan via $first works silently, second via $second is blocked', (t) async {
+        late (AppDatabase, SharedPreferences) b;
+        await t.runAsync(() async => b = await boot(pro: false));
+        final (db, prefs) = b;
+        await pumpLog(t, db, prefs);
+
+        await tapSource(t, first);
+        expect(find.byType(PaywallScreen), findsNothing);
+        expect(ScanGateStore(prefs).freeScanUsed, isTrue);
+        expect(find.textContaining(RegExp('free scan|scans left', caseSensitive: false)), findsNothing);
+
+        await tapSource(t, second);
+        expect(find.byType(PaywallScreen), findsOneWidget);
+
+        await t.pumpWidget(const SizedBox());
+        await t.runAsync(db.close);
+      });
+    }
+
+    testWidgets('legacy camera-only flag still counts as the used free scan', (t) async {
+      late (AppDatabase, SharedPreferences) b;
+      await t.runAsync(() async => b = await boot(pro: false, extra: {'free_camera_scan_used': true}));
+      final (db, prefs) = b;
+      await pumpLog(t, db, prefs);
+      await tapSource(t, 'gallery');
+      expect(find.byType(PaywallScreen), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await t.runAsync(db.close);
+    });
+
+    testWidgets('Pro: gallery and camera unlimited', (t) async {
+      late (AppDatabase, SharedPreferences) b;
+      await t.runAsync(() async => b = await boot(pro: true));
+      final (db, prefs) = b;
+      await pumpLog(t, db, prefs);
+      for (final src in ['gallery', 'camera', 'gallery', 'camera']) {
+        await tapSource(t, src);
         expect(find.byType(PaywallScreen), findsNothing);
       }
       expect(ScanGateStore(prefs).freeScanUsed, isFalse);

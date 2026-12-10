@@ -22,7 +22,7 @@ flutter build apk --debug           # → build/app/outputs/flutter-apk/app-debu
 flutter build apk --release --target-platform android-arm64   # slim (~22 MB) sideloadable APK, debug-key signed
 flutter test test/services_test.dart          # 18 unit tests (logic, auth, DB via sqflite ffi, companion)
 flutter test test/skills_test.dart            # 19 unit tests (Companion Skills maths, gating, persistence)
-flutter test test/scan_gate_test.dart         # 7 tests (one free lifetime camera scan, paywall from the 2nd attempt, Pro unlimited)
+flutter test test/scan_gate_test.dart         # 12 tests (one free lifetime photo scan shared by camera + gallery, paywall from the 2nd attempt, Pro unlimited)
 flutter test --update-goldens test/screens_golden_test.dart   # re-render docs/screens/*.png
 ```
 
@@ -63,7 +63,7 @@ holds the key, so no key ships inside the app.
 | Feature | Free | Pro |
 |---|---|---|
 | Food logging: manual, barcode, gallery photo, Today, History | ✓ | ✓ |
-| **Camera food scan** (AI photo-calorie estimate from the camera) | First scan free (silent), then Pro | Unlimited |
+| **Photo food scan** (AI photo-calorie estimate, camera or gallery) | First scan free (silent), then Pro | Unlimited |
 | Fasting, Water, Weight | ✓ | ✓ |
 | Insights | 7 days | 7 + 30 days, macro adherence |
 | Recipes | 3 | Unlimited |

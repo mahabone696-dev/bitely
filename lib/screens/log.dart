@@ -83,9 +83,9 @@ class _LogState extends ConsumerState<LogScreen> {
   }
 
   Future<void> analyze(ImageSource src) async {
-    // One free lifetime camera scan for free users; the second camera scan attempt opens the paywall. Silent: no
-    // message about the free scan. Gallery stays as before.
-    if (src == ImageSource.camera && !ref.read(cameraScanAllowedProvider)) {
+    // One free lifetime photo scan (camera or gallery) for free users; the second photo scan attempt opens the
+    // paywall. Silent: no message about the free scan.
+    if (!ref.read(photoScanAllowedProvider)) {
       openPaywall(context, 'scan');
       return;
     }
@@ -108,8 +108,8 @@ class _LogState extends ConsumerState<LogScreen> {
       final r = await ref.read(estimatorProvider).estimate(prepared.jpeg, prepared.fingerprint);
       if (!mounted) return;
       setState(() => estimate = r);
-      // The free scan counts once a camera photo has been analysed and the result is shown.
-      if (src == ImageSource.camera && !ref.read(isProProvider)) {
+      // The free scan counts once a photo (camera or gallery) has been analysed and the result is shown.
+      if (!ref.read(isProProvider)) {
         await ref.read(freeScanUsedProvider.notifier).markUsed();
       }
       if (!mounted) return;
