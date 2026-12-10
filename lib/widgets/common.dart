@@ -764,64 +764,21 @@ class MealCard extends StatelessWidget {
   }
 }
 
-/// The app mark: a charcoal glass tile with a neon bowl that has a bite taken out.
+/// The app mark: logo A, the glowing neon lime-to-teal bite ring on a charcoal glass tile.
 class BitelyLogo extends StatelessWidget {
   const BitelyLogo({super.key, this.size = 64});
   final double size;
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(size * 0.3), boxShadow: neonGlow(C.lime, strength: 0.5, blur: size * 0.4)),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(size * 0.3),
-          child: SizedBox(width: size, height: size, child: CustomPaint(painter: _LogoPainter())),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(size * 0.27), boxShadow: neonGlow(C.lime, strength: 0.5, blur: size * 0.4)),
+        child: Image.asset(
+          'assets/art/logo_kcalora.png',
+          width: size,
+          height: size,
+          filterQuality: FilterQuality.medium,
+          semanticLabel: 'KCALORA',
         ),
       );
-}
-
-class _LogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = Offset.zero & size;
-    canvas.drawRect(r, Paint()..shader = const LinearGradient(colors: [Color(0xFF1C2127), Color(0xFF0B0D10)], begin: Alignment.topLeft, end: Alignment.bottomRight).createShader(r));
-    canvas.drawRRect(RRect.fromRectAndRadius(r.deflate(0.5), Radius.circular(size.width * 0.3)), Paint()
-      ..style = PaintingStyle.stroke
-      ..color = Colors.white.withValues(alpha: 0.12));
-    final s = size.width / 108 * 1.45;
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(s);
-    canvas.translate(-54, -54);
-    final accent = Paint()..shader = const LinearGradient(colors: [C.lime, C.teal], begin: Alignment.topLeft, end: Alignment.bottomRight).createShader(const Rect.fromLTWH(28, 24, 52, 54));
-    canvas.drawPath(
-        Path()
-          ..moveTo(54, 40)
-          ..cubicTo(54, 31, 60, 25, 69, 25)
-          ..cubicTo(69, 34, 63, 40, 54, 40)
-          ..close(),
-        Paint()..color = C.teal);
-    canvas.drawPath(
-        Path()
-          ..moveTo(54, 40)
-          ..cubicTo(54, 33, 49, 29, 42, 29)
-          ..cubicTo(42, 36, 47, 40, 54, 40)
-          ..close(),
-        Paint()..color = C.lime);
-    final bowl = Path()
-      ..moveTo(30, 46)
-      ..lineTo(78, 46)
-      ..cubicTo(78, 46, 78, 50, 77, 54)
-      ..arcToPoint(const Offset(74, 63), radius: const Radius.circular(6), clockwise: false)
-      ..cubicTo(71, 71, 64, 77, 54, 77)
-      ..cubicTo(44, 77, 33, 69, 30, 54)
-      ..cubicTo(29.5, 51, 30, 46, 30, 46)
-      ..close();
-    canvas.drawPath(bowl, Paint()
-      ..color = C.lime.withValues(alpha: 0.45)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-    canvas.drawPath(bowl, accent);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 void showSnack(BuildContext context, String msg) {
