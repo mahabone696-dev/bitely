@@ -10,7 +10,7 @@ class BitelyApp extends ConsumerWidget {
   final ThemeMode themeMode;
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
-        title: 'Bitely',
+        title: 'KCALORA',
         debugShowCheckedModeBanner: false,
         // Dark Glass is dark-first: both slots get the same polished dark theme.
         theme: buildTheme(),

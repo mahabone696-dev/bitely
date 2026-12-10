@@ -22,7 +22,7 @@ class MoreScreen extends ConsumerWidget {
       _InsightsBanner(onTap: () => context.go('/insights')),
       if (!isPro)
         ProUpsellCard(
-          title: 'Bitely Pro',
+          title: 'KCALORA Pro',
           text: 'Unlimited recipes, the full 7-day plan, 30-day trends and CSV export.',
           cta: 'Start free trial',
           onTap: () => openPaywall(context, 'more'),

@@ -99,7 +99,7 @@ class _PaywallState extends ConsumerState<PaywallScreen> {
                   child: ListView(padding: const EdgeInsets.symmetric(horizontal: 22), children: [
                     const Center(child: _Crown()),
                     const SizedBox(height: 14),
-                    Text('BITELY PRO',
+                    Text('KCALORA PRO',
                         textAlign: TextAlign.center,
                         style: context.tt.labelLarge?.copyWith(fontWeight: FontWeight.w800, color: C.proGold)),
                     const SizedBox(height: 4),

@@ -46,7 +46,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
     final ctl = ref.read(settingsProvider.notifier);
     return Scaffold(
       body: PageList(gap: 16, padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
-        ScreenHeader(eyebrow: 'Personalise Bitely', title: 'Settings', onBack: () => context.pop()),
+        ScreenHeader(eyebrow: 'Personalise KCALORA', title: 'Settings', onBack: () => context.pop()),
         // ---- Account
         BitelyCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -64,7 +64,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Flexible(
-                        child: Text(s.isGuest ? 'Guest' : (s.userName.isEmpty ? 'Bitely user' : s.userName),
+                        child: Text(s.isGuest ? 'Guest' : (s.userName.isEmpty ? 'KCALORA user' : s.userName),
                             style: context.tt.titleMedium, overflow: TextOverflow.ellipsis)),
                     if (s.isPro) ...[const SizedBox(width: 8), const ProBadge(locked: false)],
                   ]),
@@ -86,7 +86,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
         if (s.isPro)
           BitelyCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _CardTitle(Icons.workspace_premium_rounded, C.proGoldDeep, 'Bitely Pro', _proStatus(s)),
+              _CardTitle(Icons.workspace_premium_rounded, C.proGoldDeep, 'KCALORA Pro', _proStatus(s)),
               const SizedBox(height: 12),
               Text('Test build: this unlock is simulated locally. Real subscriptions will be managed by Google Play / the App Store.',
                   style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
@@ -98,7 +98,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
           )
         else
           ProUpsellCard(
-              title: 'Unlock Bitely Pro',
+              title: 'Unlock KCALORA Pro',
               text: 'Unlimited recipes, full-week plans, 30-day insights, custom macros and export.',
               onTap: () => openPaywall(context, 'settings')),
         // ---- Goals
@@ -197,7 +197,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          child: Text('Bitely 0.1.0 (Flutter) · Nutrition values are estimates, not medical advice.',
+          child: Text('KCALORA 0.1.0 (Flutter) · Nutrition values are estimates, not medical advice.',
               style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
         ),
       ]),

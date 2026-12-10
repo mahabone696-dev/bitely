@@ -27,7 +27,7 @@ class BarcodeLookup {
     if (clean.length < 6 || clean.length > 14) throw BarcodeException('Enter a 6–14 digit barcode');
     final resp = await _client.get(
         Uri.parse('https://world.openfoodfacts.org/api/v2/product/$clean.json?fields=product_name,brands,serving_size,nutriments'),
-        headers: {'User-Agent': 'Bitely/0.1 (Flutter; hobby project)'}).timeout(const Duration(seconds: 20));
+        headers: {'User-Agent': 'KCALORA/0.1 (Flutter; hobby project)'}).timeout(const Duration(seconds: 20));
     if (resp.statusCode != 200 && resp.statusCode != 404) throw BarcodeException('Lookup failed (${resp.statusCode})');
     return parse(clean, resp.body);
   }

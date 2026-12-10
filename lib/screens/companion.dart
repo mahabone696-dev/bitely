@@ -143,7 +143,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
           ),
           ProUpsellCard(
               title: 'Unlock your Companion',
-              text: 'Included with Bitely Pro with all 13 Companion Skills, unlimited recipes, full-week plans and 30-day insights.',
+              text: 'Included with KCALORA Pro with all 13 Companion Skills, unlimited recipes, full-week plans and 30-day insights.',
               onTap: () => openPaywall(context, 'companion')),
         ]),
       );
@@ -236,7 +236,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                     icon: Icons.science_rounded,
                     title: 'Demo mode · on-device',
                     text:
-                        "No image model connected, so Bitely picks one of its companions from your photo instead of painting a new one. The selfie never leaves the phone and isn't kept."),
+                        "No image model connected, so KCALORA picks one of its companions from your photo instead of painting a new one. The selfie never leaves the phone and isn't kept."),
             const SizedBox(height: 14),
             Row(children: [
               Expanded(
@@ -319,7 +319,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('All companions are original Bitely characters.', style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
+          child: Text('All companions are original KCALORA characters.', style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
         ),
       ]),
     );

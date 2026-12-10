@@ -11,7 +11,7 @@ import '../widgets/glass.dart';
 
 const _pages = [
   ('Snap · Scan · Search', 'Log a meal in seconds',
-      'Point your camera at a plate, scan a barcode, or search — Bitely estimates calories and macros for you.'),
+      'Point your camera at a plate, scan a barcode, or search — KCALORA estimates calories and macros for you.'),
   ('Built around you', 'Targets that fit your body',
       'Tell us your height, weight and goal. We calculate calories and macros with the Mifflin-St Jeor method.'),
   ('Everything in one place', 'Water, fasting, weight & recipes',
@@ -57,7 +57,7 @@ class _WelcomeState extends ConsumerState<WelcomeScreen> {
                 Row(children: [
                   const BitelyLogo(size: 36),
                   const SizedBox(width: 10),
-                  Text('Bitely', style: context.tt.titleLarge?.copyWith(color: Colors.white)),
+                  Text('KCALORA', style: context.tt.titleLarge?.copyWith(color: Colors.white)),
                   const Spacer(),
                   TextButton(
                       onPressed: () => _go('signin'),

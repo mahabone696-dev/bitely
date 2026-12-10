@@ -39,8 +39,8 @@ String buildFoodCsv(List<FoodEntry> entries) {
 Future<int> exportAndShare(List<FoodEntry> entries) async {
   final dir = Directory(p.join((await getTemporaryDirectory()).path, 'exports'));
   await dir.create(recursive: true);
-  final f = File(p.join(dir.path, 'bitely-food-log-${_iso(todayEpochDay())}.csv'));
+  final f = File(p.join(dir.path, 'kcalora-food-log-${_iso(todayEpochDay())}.csv'));
   await f.writeAsString(buildFoodCsv(entries));
-  await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/csv')], subject: 'Bitely food log'));
+  await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/csv')], subject: 'KCALORA food log'));
   return entries.length;
 }

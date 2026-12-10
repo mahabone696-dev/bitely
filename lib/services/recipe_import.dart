@@ -137,7 +137,7 @@ class RecipeImporter {
     try {
       resp = await _client.get(uri, headers: {
         'User-Agent':
-            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Mobile Safari/537.36 Bitely/0.1',
+            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Mobile Safari/537.36 KCALORA/0.1',
         'Accept': 'text/html,application/xhtml+xml',
       }).timeout(const Duration(seconds: 25));
     } on SocketException {

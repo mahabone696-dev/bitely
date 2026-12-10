@@ -649,7 +649,7 @@ class _RecipeImportState extends ConsumerState<RecipeImportScreen> {
             Text('How it works', style: context.tt.titleMedium),
             const SizedBox(height: 12),
             step(1, 'Most recipe sites publish structured recipe data (schema.org Recipe) inside the page.'),
-            step(2, 'Bitely downloads the page and reads that data. Nothing else is sent anywhere.'),
+            step(2, 'KCALORA downloads the page and reads that data. Nothing else is sent anywhere.'),
             step(3, "If the site lists nutrition per serving, it's used. Otherwise add calories per ingredient afterwards."),
           ]),
         ),

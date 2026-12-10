@@ -747,7 +747,7 @@ class _RecoveryBody extends ConsumerWidget {
       ],
       if (full) ...[
         _gap(10),
-        Text('Sleep is entered by hand; Bitely doesn\'t read a sleep tracker.', style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
+        Text('Sleep is entered by hand; KCALORA doesn\'t read a sleep tracker.', style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
       ],
     ]);
   }
@@ -1330,7 +1330,7 @@ class _LightBody extends ConsumerWidget {
             ),
         ]),
         _gap(4),
-        Text('Check-ins show here while Bitely is open. The app doesn\'t send background notifications.',
+        Text('Check-ins show here while KCALORA is open. The app doesn\'t send background notifications.',
             style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
       ],
       _gap(12),
@@ -1595,7 +1595,7 @@ class _NightBody extends ConsumerWidget {
           ),
         ]),
         _gap(6),
-        Text('Reminders appear in the app (Today and Add food). Bitely doesn\'t send background notifications.',
+        Text('Reminders appear in the app (Today and Add food). KCALORA doesn\'t send background notifications.',
             style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
       ],
     ]);

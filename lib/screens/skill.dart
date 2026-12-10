@@ -41,7 +41,7 @@ class SkillScreen extends ConsumerWidget {
           ),
           ProUpsellCard(
               title: 'Unlock Companion Skills',
-              text: 'Included with Bitely Pro, with your Companion, unlimited recipes and full-week plans.',
+              text: 'Included with KCALORA Pro, with your Companion, unlimited recipes and full-week plans.',
               onTap: () => openPaywall(context, 'skills')),
         ] else if (c == null || skill == null)
           BitelyCard(

@@ -1,9 +1,10 @@
-# Bitely (Flutter)
+# KCALORA (Flutter)
 
-Bitely is an AI calorie and macro tracker. This repo is the cross-platform **Flutter** rebuild of the native Kotlin app
+KCALORA is an AI calorie and macro tracker (formerly called Bitely). This repo is the cross-platform **Flutter** rebuild of the native Kotlin app
 (`/workspace/bitely`, which stays untouched and served as the spec). Android and iOS build from one codebase.
 
-* Package / bundle id: `com.bitely.app` (same id as the native app, so it installs as an upgrade of it).
+* Package / bundle id: `com.bitely.app` (unchanged by the KCALORA rebrand, so it installs as an upgrade of earlier builds).
+* Display name: **KCALORA** (Android launcher label, iOS display name, in-app wordmark and "KCALORA Pro").
 * Stack: Flutter 3.50 / Dart 3.14, Material 3 (`material_ui`), Riverpod 3, go_router, sqflite, shared_preferences.
 * Look: **Dark Glass**, a dark-first, premium fitness-tech style (original, inspired by the Whoop / Oura / Cal AI genre). Deep charcoal
   gradient background, translucent glass cards with hairline borders, a neon lime → teal accent with soft glows, and a floating frosted
@@ -123,7 +124,7 @@ the device as one JSON blob in shared_preferences (`companion_skills_v1`).
 | Nib | **Meal Stash** | Save a logged meal as a reusable one-tap combo, and a weekly meal-prep list (task + weekday, tick off, clear done). | Real (local) |
 | Glim | **Night Guide** | Late-night eating cutoff (default 20:00) with a countdown and a notice on Add food after it, an evening wind-down checklist (default 21:30) and a next-day preview (tomorrow's target + planned meals). | Real (local + meal plan) |
 
-Reminders and check-ins are **in-app prompts** (Today / Add food) while Bitely is open; the app has no background notification plugin.
+Reminders and check-ins are **in-app prompts** (Today / Add food) while KCALORA is open; the app has no background notification plugin.
 
 ## What is mocked (clearly labelled in the UI)
 
@@ -145,7 +146,7 @@ Reminders and check-ins are **in-app prompts** (Today / Add food) while Bitely i
 
 ## iOS
 
-The code is platform-neutral. `ios/` contains the bundle id `com.bitely.app`, the display name "Bitely", the app icon, and the
+The code is platform-neutral. `ios/` contains the bundle id `com.bitely.app`, the display name "KCALORA", the app icon, and the
 camera and photo-library usage strings. Building needs macOS with Xcode: `cd ios && pod install && cd .. && flutter build ios`
 (set your signing team in Xcode). This Linux box can't build or test iOS.
 
