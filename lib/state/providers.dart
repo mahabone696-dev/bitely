@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/database.dart';
@@ -12,6 +15,7 @@ import '../services/companion.dart';
 import '../services/insights.dart';
 import '../services/recipe_import.dart';
 import '../services/skills.dart';
+import '../services/scan_gate.dart';
 
 /// Overridden in main() / tests once the database is open.
 final databaseProvider = Provider<AppDatabase>((ref) => throw UnimplementedError('databaseProvider not overridden'));
@@ -167,3 +171,33 @@ final streakInfoProvider = Provider<StreakResult>((ref) {
 
 /// Current on-target streak (days), for the companion.
 final streakProvider = Provider<int>((ref) => ref.watch(streakInfoProvider).streak);
+
+// Camera food scan gating: one silent free lifetime scan for free users; Pro is unlimited.
+final scanGateStoreProvider = Provider((ref) => ScanGateStore(ref.watch(prefsProvider)));
+
+class FreeScanController extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(scanGateStoreProvider).freeScanUsed;
+
+  /// Called when a free user's camera scan produced a result.
+  Future<void> markUsed() async {
+    state = true;
+    await ref.read(scanGateStoreProvider).markFreeScanUsed();
+  }
+}
+
+final freeScanUsedProvider = NotifierProvider<FreeScanController, bool>(FreeScanController.new);
+
+/// Whether a new camera scan may start right now.
+final cameraScanAllowedProvider =
+    Provider<bool>((ref) => cameraScanAllowed(isPro: ref.watch(isProProvider), freeScanUsed: ref.watch(freeScanUsedProvider)));
+
+/// Camera / gallery picker for food photos. Overridable in tests.
+typedef PhotoPicker = Future<Uint8List?> Function(ImageSource source);
+
+Future<Uint8List?> _platformPicker(ImageSource src) async {
+  final x = await ImagePicker().pickImage(source: src, maxWidth: 2048, maxHeight: 2048, imageQuality: 92);
+  return x?.readAsBytes();
+}
+
+final photoPickerProvider = Provider<PhotoPicker>((ref) => _platformPicker);

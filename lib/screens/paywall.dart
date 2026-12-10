@@ -16,6 +16,7 @@ String paywallHeadline(String feature) => switch (feature) {
       'export' => 'Take your data with you',
       'companion' => 'Meet your Companion',
       'skills' => 'Unlock Companion Skills',
+      'scan' => 'Scan every meal with AI',
       _ => 'Reach your goal faster',
     };
 

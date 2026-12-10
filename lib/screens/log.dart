@@ -16,6 +16,7 @@ import '../services/food_ai.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/pro.dart';
 import '../widgets/skills.dart';
 import '../services/skills.dart';
 import '../widgets/glass.dart';
@@ -78,11 +79,16 @@ class _LogState extends ConsumerState<LogScreen> {
 
   Future<Uint8List?> _pick(ImageSource src) async {
     if (widget.picker != null) return widget.picker!(src);
-    final x = await ImagePicker().pickImage(source: src, maxWidth: 2048, maxHeight: 2048, imageQuality: 92);
-    return x?.readAsBytes();
+    return ref.read(photoPickerProvider)(src);
   }
 
   Future<void> analyze(ImageSource src) async {
+    // One free lifetime camera scan for free users; the second camera scan attempt opens the paywall. Silent: no
+    // message about the free scan. Gallery stays as before.
+    if (src == ImageSource.camera && !ref.read(cameraScanAllowedProvider)) {
+      openPaywall(context, 'scan');
+      return;
+    }
     setState(() => error = null);
     Uint8List? bytes;
     try {
@@ -102,6 +108,11 @@ class _LogState extends ConsumerState<LogScreen> {
       final r = await ref.read(estimatorProvider).estimate(prepared.jpeg, prepared.fingerprint);
       if (!mounted) return;
       setState(() => estimate = r);
+      // The free scan counts once a camera photo has been analysed and the result is shown.
+      if (src == ImageSource.camera && !ref.read(isProProvider)) {
+        await ref.read(freeScanUsedProvider.notifier).markUsed();
+      }
+      if (!mounted) return;
       _fill(n: r.dishName, s: r.portion.trim().isEmpty ? '1 serving' : r.portion, kcal: r.calories, pr: r.proteinG, cb: r.carbsG, ft: r.fatG);
     } catch (e) {
       if (mounted) setState(() => error = _msg(e, "Couldn't analyse that photo"));
