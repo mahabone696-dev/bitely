@@ -8,7 +8,7 @@ import '../data/models.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
-import '../widgets/storybook.dart';
+import '../widgets/glass.dart';
 
 class FastPreset {
   final String label;
@@ -122,16 +122,12 @@ class _FastingState extends ConsumerState<FastingScreen> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         gradient: context.bx.hero,
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: const [BoxShadow(color: Color(0x55302545), blurRadius: 30, offset: Offset(0, 12), spreadRadius: -10)],
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: context.bx.cardBorder),
+        boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 28, offset: Offset(0, 14), spreadRadius: -12)],
       ),
       child: Stack(children: [
-        const Positioned.fill(child: CustomPaint(painter: HeroScenery())),
-        Positioned(
-            right: -90,
-            top: -90,
-            child: Container(
-                width: 220, height: 220, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.05)))),
+        const Positioned.fill(child: CustomPaint(painter: GlowScenery(accent: C.fast, secondary: C.purple))),
         Padding(
           padding: const EdgeInsets.all(24),
           child: Column(children: [
@@ -140,10 +136,10 @@ class _FastingState extends ConsumerState<FastingScreen> {
               diameter: 216,
               stroke: 20,
               colors: Brushes.fastRing,
-              track: Colors.white.withValues(alpha: 0.12),
+              fill: true,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text(active == null ? 'Ready to fast' : (frac >= 1 ? 'Goal reached!' : 'Fasting'),
-                    style: context.tt.labelLarge?.copyWith(color: const Color(0xFFFFE3A3))),
+                    style: context.tt.labelLarge?.copyWith(color: C.fast)),
                 Text(formatDuration(elapsed), style: context.tt.displaySmall?.copyWith(color: Colors.white)),
                 Text(active == null ? '${target}h goal · $targetLabel' : '${(frac * 100).toInt().clamp(0, 999)}% of ${target}h',
                     style: context.tt.labelMedium?.copyWith(color: Colors.white70)),
@@ -166,7 +162,8 @@ class _FastingState extends ConsumerState<FastingScreen> {
               child: FilledButton(
                 style: FilledButton.styleFrom(
                   shape: const StadiumBorder(),
-                  backgroundColor: active == null ? Colors.white : Colors.white.withValues(alpha: 0.12),
+                  backgroundColor: active == null ? C.lime : Colors.white.withValues(alpha: 0.1),
+                  side: active == null ? null : const BorderSide(color: Color(0x29FFFFFF)),
                   foregroundColor: active == null ? C.forest900 : Colors.white,
                   textStyle: context.tt.titleSmall,
                 ),

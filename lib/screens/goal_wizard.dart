@@ -435,7 +435,8 @@ class _GoalWizardState extends ConsumerState<GoalWizardScreen> {
     return _gap([
       Container(
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(gradient: context.bx.hero, borderRadius: BorderRadius.circular(28)),
+        decoration: BoxDecoration(
+            gradient: context.bx.hero, borderRadius: BorderRadius.circular(28), border: Border.all(color: context.bx.cardBorder)),
         child: Column(children: [
           Text('YOUR DAILY TARGET', style: context.tt.labelLarge?.copyWith(color: C.lime400)),
           const SizedBox(height: 12),

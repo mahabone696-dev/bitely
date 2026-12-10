@@ -11,25 +11,29 @@ const kImageModel = String.fromEnvironment('BITELY_IMAGE_MODEL', defaultValue: '
 
 enum CompanionKind { human, spirit }
 
-/// Preset companions: original hand-painted art bundled in assets/art (cut-out PNGs).
-/// Humans are listed first in the picker, then the forest spirits. All characters are original to Bitely.
+/// Preset companions: original neon portraits bundled in assets/art (450x600 JPGs on near-black).
+/// Humans are listed first in the picker, then the spirits. All characters are original to Bitely.
 enum CompanionSpecies {
-  knight('Knight', 'Steady and encouraging, never leaves a quest unfinished', CompanionKind.human, 'assets/art/companion_knight.png'),
-  mage('Mage', 'Wise and playful, sees the magic in small habits', CompanionKind.human, 'assets/art/companion_mage.png'),
-  ranger('Ranger', 'Nimble and outdoorsy, lives for streaks and fresh air', CompanionKind.human, 'assets/art/companion_ranger.png'),
-  healer('Healer', 'Gentle and caring, keeps an eye on rest and recovery', CompanionKind.human, 'assets/art/companion_healer.png'),
-  god('God', 'Noble and uplifting, sees the hero in you', CompanionKind.human, 'assets/art/companion_god.png'),
-  goddess('Goddess', 'Radiant and nurturing, celebrates every small win', CompanionKind.human, 'assets/art/companion_goddess.png'),
-  demon('Demon', 'Mischievous and bold, all tough love (the friendly kind)', CompanionKind.human, 'assets/art/companion_demon.png'),
-  elfRanger('Elf Ranger', 'Calm and graceful, keeps a patient, steady pace', CompanionKind.human, 'assets/art/companion_elf_ranger.png'),
-  elfMystic('Elf Mystic', 'Serene and wise, reads the rhythm of your days', CompanionKind.human, 'assets/art/companion_elf_mystic.png'),
-  sprig('Sprig', 'A leafy meadow sprite', CompanionKind.spirit, 'assets/art/companion_sprig.png'),
-  puff('Puff', 'A drifting cloud spirit', CompanionKind.spirit, 'assets/art/companion_puff.png'),
-  nib('Nib', 'A brave little acorn', CompanionKind.spirit, 'assets/art/companion_nib.png'),
-  glim('Glim', 'A lantern wisp with a warm glow', CompanionKind.spirit, 'assets/art/companion_glim.png');
+  knight('Knight', 'Steady and encouraging, never leaves a quest unfinished', CompanionKind.human, 'assets/art/companion_knight.jpg', 'Steady Guardian', 0xFFB6FF3B),
+  mage('Mage', 'Wise and playful, sees the magic in small habits', CompanionKind.human, 'assets/art/companion_mage.jpg', 'Playful Sage', 0xFF9B6BFF),
+  ranger('Ranger', 'Nimble and outdoorsy, lives for streaks and fresh air', CompanionKind.human, 'assets/art/companion_ranger.jpg', 'Streak Scout', 0xFF8CFF4A),
+  healer('Healer', 'Gentle and caring, keeps an eye on rest and recovery', CompanionKind.human, 'assets/art/companion_healer.jpg', 'Recovery Guide', 0xFF7FE7FF),
+  god('God', 'Noble and uplifting, sees the hero in you', CompanionKind.human, 'assets/art/companion_god.jpg', 'Noble Mentor', 0xFFFFC94A),
+  goddess('Goddess', 'Radiant and nurturing, celebrates every small win', CompanionKind.human, 'assets/art/companion_goddess.jpg', 'Radiant Muse', 0xFFFF5FD2),
+  demon('Demon', 'Mischievous and bold, all tough love (the friendly kind)', CompanionKind.human, 'assets/art/companion_demon.jpg', 'Tough-love Coach', 0xFFFF3B5C),
+  elfRanger('Elf Ranger', 'Calm and graceful, keeps a patient, steady pace', CompanionKind.human, 'assets/art/companion_elf_ranger.jpg', 'Calm Pacer', 0xFF2EE59D),
+  elfMystic('Elf Mystic', 'Serene and wise, reads the rhythm of your days', CompanionKind.human, 'assets/art/companion_elf_mystic.jpg', 'Rhythm Seer', 0xFF5B8CFF),
+  sprig('Sprig', 'A leafy meadow sprite', CompanionKind.spirit, 'assets/art/companion_sprig.jpg', 'Sprout Spirit', 0xFFA8FF3B),
+  puff('Puff', 'A drifting cloud spirit', CompanionKind.spirit, 'assets/art/companion_puff.jpg', 'Cloud Spirit', 0xFF6FE3FF),
+  nib('Nib', 'A brave little acorn', CompanionKind.spirit, 'assets/art/companion_nib.jpg', 'Acorn Buddy', 0xFFFFC94A),
+  glim('Glim', 'A lantern wisp with a warm glow', CompanionKind.spirit, 'assets/art/companion_glim.jpg', 'Lantern Wisp', 0xFFFFA94D);
 
-  const CompanionSpecies(this.label, this.blurb, this.kind, this.asset);
+  const CompanionSpecies(this.label, this.blurb, this.kind, this.asset, this.role, this.neon);
   final String label, blurb, asset;
+  /// Short role tag shown under the name in the picker.
+  final String role;
+  /// Signature neon colour (ARGB) used for the portrait's glow border.
+  final int neon;
   final CompanionKind kind;
   static CompanionSpecies parse(String? s) => values.firstWhere((v) => v.name == s, orElse: () => sprig);
 
@@ -73,21 +77,9 @@ class Companion {
       source: CompanionSource.preset,
       createdAtMillis: DateTime.now().millisecondsSinceEpoch);
 
-  static const presetGlow = {
-    CompanionSpecies.knight: 0xFFBFD3EA,
-    CompanionSpecies.mage: 0xFFD6C8F0,
-    CompanionSpecies.ranger: 0xFFC7E3B0,
-    CompanionSpecies.healer: 0xFFF3D7E0,
-    CompanionSpecies.god: 0xFFFFE9B0,
-    CompanionSpecies.goddess: 0xFFFBE0C8,
-    CompanionSpecies.demon: 0xFFF0B8B0,
-    CompanionSpecies.elfRanger: 0xFFCFE6C4,
-    CompanionSpecies.elfMystic: 0xFFD9D4F2,
-    CompanionSpecies.sprig: 0xFFC7E3B0,
-    CompanionSpecies.puff: 0xFFCFE5F2,
-    CompanionSpecies.nib: 0xFFEBD3AE,
-    CompanionSpecies.glim: 0xFFFFE3A0,
-  };
+  /// Glow colour for presets: the species' signature neon.
+  static Map<CompanionSpecies, int> get presetGlow => {for (final sp in CompanionSpecies.values) sp: sp.neon};
+
 
   Companion copyWith({String? name, CompanionSpecies? species, int? bodyColor, CompanionSource? source}) => Companion(
       name: name ?? this.name,
@@ -166,7 +158,7 @@ class MockCompanionGenerator implements CompanionGenerator {
     return GeneratedCompanion(species: species, bodyColor: pastel(fp.avgRed, fp.avgGreen, fp.avgBlue), isMock: true);
   }
 
-  /// Pushes any colour toward a light, storybook pastel (hue kept, saturation ~0.45, lightness ~0.74).
+  /// Pushes any colour toward a soft pastel (hue kept, saturation ~0.45, lightness ~0.74).
   static int pastel(int r, int g, int b) {
     final rf = r / 255, gf = g / 255, bf = b / 255;
     final mx = [rf, gf, bf].reduce((a, c) => a > c ? a : c), mn = [rf, gf, bf].reduce((a, c) => a < c ? a : c);
@@ -211,9 +203,9 @@ class RemoteCompanionGenerator implements CompanionGenerator {
   final http.Client _client;
 
   static const prompt =
-      'Turn the person in this photo into an ORIGINAL cute storybook companion character: soft hand-painted '
-      'watercolour look, warm pastel meadow colours, cosy fantasy forest-spirit feel, rounded chibi proportions, '
-      'friendly smile, full body, plain warm cream background, no text. Keep their hair colour and general vibe. '
+      'Turn the person in this photo into an ORIGINAL fantasy companion portrait: premium digital painting, '
+      'chest-up framing, dramatic rim lighting with a neon lime-to-teal glow, deep near-black background, '
+      'subtle magical particles, confident friendly expression, no text. Keep their hair colour and general vibe. '
       'Do not copy or reference any existing film, game or brand characters, logos or trademarks.';
 
   @override

@@ -16,6 +16,7 @@ import '../services/food_ai.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/glass.dart';
 import '../services/companion.dart';
 import '../widgets/companion.dart';
 
@@ -189,17 +190,29 @@ class _LogState extends ConsumerState<LogScreen> {
       body: PageList(gap: 16, padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         ScreenHeader(
           eyebrow: 'Adding to ${friendlyDay(widget.day)}',
-          title: 'Log food',
+          title: 'Add food',
           onBack: () => context.canPop() ? context.pop() : context.go('/today'),
         ),
-        PillSegmented(
-          options: const ['Photo', 'Manual', 'Barcode'],
-          selected: mode.index,
-          onSelect: (i) => setState(() {
-            mode = LogMode.values[i];
-            error = null;
-          }),
-        ),
+        Row(children: [
+          for (final (i, (label, icon)) in const [
+            ('Scan', Icons.center_focus_strong_rounded),
+            ('Manual', Icons.edit_note_rounded),
+            ('Barcode', Icons.qr_code_scanner_rounded),
+          ].indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: _ModeChip(
+                label: label,
+                icon: icon,
+                selected: mode.index == i,
+                onTap: () => setState(() {
+                  mode = LogMode.values[i];
+                  error = null;
+                }),
+              ),
+            ),
+          ],
+        ]),
         switch (mode) {
           LogMode.photo => _photoSection(),
           LogMode.manual => _recent(),
@@ -223,47 +236,74 @@ class _LogState extends ConsumerState<LogScreen> {
     final ph = photo;
     final est = estimate;
     final radius = BorderRadius.circular(28);
-    final zone = Material(
-      color: context.cs.primaryContainer.withValues(alpha: 0.35),
-      borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: busy ? null : () => analyze(ImageSource.camera),
-        child: SizedBox(
-          height: 232,
-          width: double.infinity,
-          child: Stack(fit: StackFit.expand, children: [
-            if (ph != null) ...[
-              Image.memory(ph.jpeg, fit: BoxFit.cover, semanticLabel: 'Meal photo'),
-              if (busy) Container(color: Colors.black.withValues(alpha: 0.35)),
-            ] else
-              Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: const BoxDecoration(gradient: Brushes.accent, shape: BoxShape.circle),
-                  child: const Icon(Icons.photo_camera_rounded, size: 32, color: Colors.white),
-                ),
-                const SizedBox(height: 16),
-                Text('Snap your plate', style: context.tt.titleLarge),
-                const SizedBox(height: 4),
-                Text("We'll estimate calories and macros in seconds",
-                    style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant)),
-              ]),
-            if (busy)
-              const Center(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
-                  SizedBox(height: 8),
-                  Text('Analysing…', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+    final zone = Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: C.glassBorder),
+        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x14FFFFFF), Color(0x08FFFFFF)]),
+        boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 28, offset: Offset(0, 14), spreadRadius: -12)],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: busy ? null : () => analyze(ImageSource.camera),
+          child: SizedBox(
+            height: 260,
+            width: double.infinity,
+            child: Stack(fit: StackFit.expand, children: [
+              if (ph != null) ...[
+                Image.memory(ph.jpeg, fit: BoxFit.cover, semanticLabel: 'Meal photo'),
+                if (busy) Container(color: Colors.black.withValues(alpha: 0.45)),
+              ] else ...[
+                const CustomPaint(painter: GlowScenery(seed: 2, intensity: 0.8)),
+                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Container(
+                    width: 92,
+                    height: 92,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: C.lime.withValues(alpha: 0.35), width: 1.5),
+                      boxShadow: neonGlow(C.lime, strength: 0.6, blur: 24),
+                    ),
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF101318),
+                        border: Border.all(color: C.lime, width: 2),
+                      ),
+                      child: const Icon(Icons.photo_camera_rounded, size: 32, color: Colors.white),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text('Scan Food',
+                      style: context.tt.headlineSmall?.copyWith(color: C.lime, shadows: [Shadow(color: C.lime.withValues(alpha: 0.5), blurRadius: 14)])),
+                  const SizedBox(height: 4),
+                  Text('Point the camera at your plate to log it instantly.',
+                      style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
                 ]),
-              ),
-          ]),
+              ],
+              // Neon viewfinder brackets.
+              const Padding(padding: EdgeInsets.all(18), child: CustomPaint(painter: _Viewfinder())),
+              if (busy)
+                const Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    CircularProgressIndicator(color: C.lime, strokeWidth: 3),
+                    SizedBox(height: 10),
+                    Text('Analysing…', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+            ]),
+          ),
         ),
       ),
     );
     return Column(children: [
-      ph == null ? DashedBorder(color: context.cs.primary.withValues(alpha: 0.45), radius: 28, child: zone) : zone,
+      zone,
       const SizedBox(height: 12),
       Row(children: [
         Expanded(
@@ -285,7 +325,7 @@ class _LogState extends ConsumerState<LogScreen> {
         BitelyCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              TintedIcon(Icons.auto_awesome_rounded, context.cs.primary, size: 36),
+              const TintedIcon(Icons.auto_awesome_rounded, C.lime, size: 36, circle: true),
               const SizedBox(width: 12),
               Expanded(
                   child: Text(est.isMock ? 'Demo estimate' : 'AI estimate',
@@ -293,7 +333,7 @@ class _LogState extends ConsumerState<LogScreen> {
               if (est.isMock)
                 const Tag('MOCK · not real AI')
               else if (est.confidence != null)
-                Tag('${(est.confidence! * 100).round()}% sure', color: context.cs.primary),
+                Tag('${(est.confidence! * 100).round()}% sure', color: C.lime),
             ]),
             const SizedBox(height: 12),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -330,40 +370,42 @@ class _LogState extends ConsumerState<LogScreen> {
           icon: Icons.auto_awesome_rounded);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Quick add from recent', style: context.tt.titleSmall),
-      const SizedBox(height: 8),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 10),
         child: Row(children: [
-          for (final e in recent)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Material(
-                color: context.cs.surface,
-                shape: StadiumBorder(side: BorderSide(color: context.cs.outlineVariant)),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => prefill(e),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
-                    child: Row(children: [
-                      Container(
-                        width: 28,
-                        height: 28,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: e.mealType.tint.withValues(alpha: 0.15)),
-                        child: Text(e.name.characters.first.toUpperCase(), style: context.tt.labelLarge?.copyWith(color: e.mealType.tint)),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(e.name, style: context.tt.labelLarge),
-                      Text('  ${e.calories}', style: context.tt.labelMedium?.copyWith(color: context.cs.onSurfaceVariant)),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
+          Expanded(child: Text('Quick add', style: context.tt.titleLarge)),
+          Text('Recent', style: context.tt.labelLarge?.copyWith(color: C.lime)),
         ]),
       ),
+      for (final e in recent.take(5))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: const Color(0x0DFFFFFF),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: C.glassBorder)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => prefill(e),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
+                child: Row(children: [
+                  FoodAvatar(e, size: 46),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(e.name, style: context.tt.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(e.servingDescription,
+                          style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ]),
+                  ),
+                  Text('${e.calories} kcal', style: context.tt.titleSmall),
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right_rounded, color: context.cs.onSurfaceVariant),
+                ]),
+              ),
+            ),
+          ),
+        ),
     ]);
   }
 
@@ -372,7 +414,7 @@ class _LogState extends ConsumerState<LogScreen> {
     return BitelyCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          TintedIcon(Icons.qr_code_scanner_rounded, context.cs.tertiary),
+          const TintedIcon(Icons.qr_code_scanner_rounded, C.teal, circle: true),
           const SizedBox(width: 12),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Look up a product', style: context.tt.titleMedium),
@@ -383,19 +425,26 @@ class _LogState extends ConsumerState<LogScreen> {
         Row(children: [
           Expanded(child: BitelyTextField(controller: barcode, label: 'EAN / UPC', digitsOnly: true)),
           const SizedBox(width: 12),
-          Material(
-            color: enabled ? context.cs.primary : context.cs.surfaceContainerHighest,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: enabled ? lookup : null,
-              child: SizedBox(
-                width: 52,
-                height: 52,
-                child: busy
-                    ? const Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : Icon(Icons.search_rounded,
-                        semanticLabel: 'Look up', color: enabled ? Colors.white : context.cs.onSurfaceVariant),
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: enabled ? Brushes.accent : null,
+              color: enabled ? null : const Color(0x14FFFFFF),
+              boxShadow: enabled ? neonGlow(C.lime, blur: 14) : null,
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: enabled ? lookup : null,
+                child: SizedBox(
+                  width: 52,
+                  height: 52,
+                  child: busy
+                      ? const Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(strokeWidth: 2, color: C.bg))
+                      : Icon(Icons.search_rounded, semanticLabel: 'Look up', color: enabled ? C.bg : context.cs.onSurfaceVariant),
+                ),
               ),
             ),
           ),
@@ -442,30 +491,116 @@ class MealPicker extends StatelessWidget {
         for (final m in MealType.values) ...[
           if (m != MealType.values.first) const SizedBox(width: 8),
           Expanded(
-            child: Material(
-              color: selected == m ? m.tint : context.cs.surfaceContainerLow,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: selected == m ? BorderSide.none : BorderSide(color: context.cs.outlineVariant)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => onSelect(m),
-                child: SizedBox(
-                  height: 68,
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(m.icon, size: 20, color: selected == m ? Colors.white : m.tint),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      child: Text(m.label,
-                          style: context.tt.labelMedium?.copyWith(
-                              color: selected == m ? Colors.white : context.cs.onSurface,
-                              fontWeight: selected == m ? FontWeight.w700 : FontWeight.w600)),
-                    ),
-                  ]),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                color: selected == m ? m.tint.withValues(alpha: 0.14) : const Color(0x0AFFFFFF),
+                border: Border.all(color: selected == m ? m.tint.withValues(alpha: 0.75) : C.glassBorder),
+                boxShadow: selected == m ? [BoxShadow(color: m.tint.withValues(alpha: 0.25), blurRadius: 14, spreadRadius: -4)] : null,
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => onSelect(m),
+                  child: SizedBox(
+                    height: 68,
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(m.icon, size: 20, color: selected == m ? m.tint : context.cs.onSurfaceVariant),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        child: Text(m.label,
+                            style: context.tt.labelMedium?.copyWith(
+                                color: selected == m ? context.cs.onSurface : context.cs.onSurfaceVariant,
+                                fontWeight: selected == m ? FontWeight.w700 : FontWeight.w500)),
+                      ),
+                    ]),
+                  ),
                 ),
               ),
             ),
           ),
         ],
       ]);
+}
+
+class _ModeChip extends StatelessWidget {
+  const _ModeChip({required this.label, required this.icon, required this.selected, required this.onTap});
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: 46,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: selected ? C.lime.withValues(alpha: 0.12) : const Color(0x0AFFFFFF),
+          border: Border.all(color: selected ? C.lime.withValues(alpha: 0.8) : C.glassBorder, width: selected ? 1.4 : 1),
+          boxShadow: selected ? neonGlow(C.lime, strength: 0.5, blur: 14) : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 18, color: selected ? C.lime : context.cs.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Text(label, style: context.tt.labelLarge?.copyWith(color: selected ? C.lime : context.cs.onSurface)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Neon corner brackets and a dotted frame, like a camera viewfinder.
+class _Viewfinder extends CustomPainter {
+  const _Viewfinder();
+  @override
+  void paint(Canvas canvas, Size size) {
+    const len = 26.0, r = 10.0;
+    final glow = Paint()
+      ..color = C.lime.withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
+    final line = Paint()
+      ..color = C.lime
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    Path corner(Offset o, double sx, double sy) => Path()
+      ..moveTo(o.dx, o.dy + sy * len)
+      ..lineTo(o.dx, o.dy + sy * r)
+      ..quadraticBezierTo(o.dx, o.dy, o.dx + sx * r, o.dy)
+      ..lineTo(o.dx + sx * len, o.dy);
+    for (final p in [
+      corner(Offset.zero, 1, 1),
+      corner(Offset(size.width, 0), -1, 1),
+      corner(Offset(0, size.height), 1, -1),
+      corner(Offset(size.width, size.height), -1, -1),
+    ]) {
+      canvas.drawPath(p, glow);
+      canvas.drawPath(p, line);
+    }
+    final dot = Paint()..color = Colors.white.withValues(alpha: 0.18);
+    const inset = 14.0;
+    for (var x = inset + len; x < size.width - inset - len; x += 9) {
+      canvas.drawCircle(Offset(x, inset), 1, dot);
+      canvas.drawCircle(Offset(x, size.height - inset), 1, dot);
+    }
+    for (var y = inset + len; y < size.height - inset - len; y += 9) {
+      canvas.drawCircle(Offset(inset, y), 1, dot);
+      canvas.drawCircle(Offset(size.width - inset, y), 1, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -35,26 +35,24 @@ flutter:
   assets:
     - assets/art/
   fonts:
-    # Display: Fredoka (SIL OFL 1.1) · Body: Nunito (SIL OFL 1.1) · Symbol fallback: DejaVu Sans subset (Bitstream Vera licence)
-    - family: Fredoka
+    # Body: Inter (SIL OFL 1.1) · Display: Inter Display cut of the same family · Symbol fallback: DejaVu Sans subset (Bitstream Vera licence)
+    - family: Inter
       fonts:
-        - asset: assets/fonts/fredoka_500.ttf
-          weight: 500
-        - asset: assets/fonts/fredoka_600.ttf
-          weight: 600
-        - asset: assets/fonts/fredoka_700.ttf
-          weight: 700
-    - family: Nunito
-      fonts:
-        - asset: assets/fonts/nunito_400.ttf
+        - asset: assets/fonts/inter_400.ttf
           weight: 400
-        - asset: assets/fonts/nunito_500.ttf
+        - asset: assets/fonts/inter_500.ttf
           weight: 500
-        - asset: assets/fonts/nunito_600.ttf
+        - asset: assets/fonts/inter_600.ttf
           weight: 600
-        - asset: assets/fonts/nunito_700.ttf
+        - asset: assets/fonts/inter_700.ttf
           weight: 700
-        - asset: assets/fonts/nunito_800.ttf
+    - family: InterDisplay
+      fonts:
+        - asset: assets/fonts/inter_display_600.ttf
+          weight: 600
+        - asset: assets/fonts/inter_display_700.ttf
+          weight: 700
+        - asset: assets/fonts/inter_display_800.ttf
           weight: 800
     - family: BitelySymbols
       fonts:

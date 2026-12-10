@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/theme.dart';
 import '../services/billing.dart';
 import '../state/providers.dart';
-import '../widgets/storybook.dart';
+import '../widgets/glass.dart';
 
 String paywallHeadline(String feature) => switch (feature) {
       'recipes' => 'Save unlimited recipes',
@@ -14,12 +14,12 @@ String paywallHeadline(String feature) => switch (feature) {
       'insights' => 'See the bigger picture',
       'macros' => 'Set your own macro targets',
       'export' => 'Take your data with you',
-      'companion' => 'Meet your storybook Companion',
+      'companion' => 'Meet your Companion',
       _ => 'Reach your goal faster',
     };
 
 const _perks = [
-  (Icons.pets_rounded, C.snack, 'Companion from your selfie', 'An original storybook buddy that cheers your streaks and goals.'),
+  (Icons.pets_rounded, C.snack, 'Companion from your selfie', 'Pick a fantasy hero or spirit, or make one from a selfie. It cheers your streaks.'),
   (Icons.menu_book_rounded, C.recipe, 'Unlimited recipes', 'Free plan keeps 3. Create and import from any site.'),
   (Icons.calendar_month_rounded, C.plan, 'Full 7-day meal plan', 'Free plan covers today + 2 days.'),
   (Icons.insights_rounded, C.water, '30-day insights & macro adherence', 'Trends, averages and how often you hit each macro.'),
@@ -67,9 +67,9 @@ class _PaywallState extends ConsumerState<PaywallScreen> {
       body: Container(
         decoration: const BoxDecoration(gradient: Brushes.proHero),
         child: Stack(children: [
-          const Positioned.fill(child: CustomPaint(painter: HeroScenery(seed: 11))),
-          Positioned(right: -100, top: -80, child: _blob(300, C.proGold.withValues(alpha: 0.08))),
-          Positioned(left: -130, top: 300, child: _blob(240, C.lime400.withValues(alpha: 0.05))),
+          const Positioned.fill(child: CustomPaint(painter: GlowScenery(seed: 11))),
+          Positioned(right: -100, top: -80, child: _blob(320, C.lime.withValues(alpha: 0.14))),
+          Positioned(left: -130, top: 300, child: _blob(280, C.purple.withValues(alpha: 0.12))),
           SafeArea(
             child: Column(children: [
               Padding(
@@ -146,7 +146,9 @@ class _PaywallState extends ConsumerState<PaywallScreen> {
   }
 }
 
-Widget _blob(double s, Color c) => Container(width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, color: c));
+/// Soft neon bloom (radial fade).
+Widget _blob(double s, Color c) => Container(
+    width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [c, c.withValues(alpha: 0)])));
 
 class _GoldButton extends StatelessWidget {
   const _GoldButton(this.text, this.onTap);

@@ -52,3 +52,4 @@ app.*.map.json
 /tool/.venv/
 *.apk
 /tool/src_*
+/test/failures/

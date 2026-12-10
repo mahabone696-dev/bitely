@@ -3,20 +3,21 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/router.dart';
 import 'core/theme.dart';
-import 'widgets/storybook.dart';
+import 'widgets/glass.dart';
 
 class BitelyApp extends ConsumerWidget {
-  const BitelyApp({super.key, this.themeMode = ThemeMode.system});
+  const BitelyApp({super.key, this.themeMode = ThemeMode.dark});
   final ThemeMode themeMode;
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
         title: 'Bitely',
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.light),
-        darkTheme: buildTheme(Brightness.dark),
+        // Dark Glass is dark-first: both slots get the same polished dark theme.
+        theme: buildTheme(),
+        darkTheme: buildTheme(),
         themeMode: themeMode,
         routerConfig: ref.watch(routerProvider),
-        // One painted backdrop behind every route; screens are transparent on top of it.
-        builder: (context, child) => StorybookBackdrop(child: child ?? const SizedBox()),
+        // One charcoal backdrop behind every route; screens are transparent on top of it.
+        builder: (context, child) => GlassBackdrop(child: child ?? const SizedBox()),
       );
 }

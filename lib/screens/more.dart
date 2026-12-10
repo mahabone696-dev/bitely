@@ -43,7 +43,7 @@ class MoreScreen extends ConsumerWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Companion', style: context.tt.titleMedium),
-              Text('Your storybook buddy from a selfie', style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+              Text('13 heroes & spirits, or one from your selfie', style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
             ]),
           ),
           if (!isPro) const ProBadge() else Icon(Icons.chevron_right_rounded, color: context.cs.onSurfaceVariant),

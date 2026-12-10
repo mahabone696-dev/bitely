@@ -7,7 +7,7 @@ import '../services/auth.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
-import '../widgets/storybook.dart';
+import '../widgets/glass.dart';
 
 const _pages = [
   ('Snap · Scan · Search', 'Log a meal in seconds',
@@ -47,9 +47,9 @@ class _WelcomeState extends ConsumerState<WelcomeScreen> {
       body: Container(
         decoration: const BoxDecoration(gradient: Brushes.hero),
         child: Stack(children: [
-          const Positioned.fill(child: CustomPaint(painter: HeroScenery(seed: 9))),
-          Positioned(right: -90, top: -60, child: _blob(280, C.lime400.withValues(alpha: 0.07))),
-          Positioned(left: -120, top: 320, child: _blob(220, Colors.white.withValues(alpha: 0.04))),
+          const Positioned.fill(child: CustomPaint(painter: GlowScenery(seed: 9))),
+          Positioned(right: -90, top: -60, child: _blob(320, C.lime.withValues(alpha: 0.12))),
+          Positioned(left: -120, top: 320, child: _blob(300, C.teal.withValues(alpha: 0.08))),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -180,7 +180,9 @@ class _WelcomeState extends ConsumerState<WelcomeScreen> {
       );
 }
 
-Widget _blob(double s, Color c) => Container(width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, color: c));
+/// Soft neon bloom (radial fade).
+Widget _blob(double s, Color c) => Container(
+    width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [c, c.withValues(alpha: 0)])));
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key, this.signUp = true});
@@ -253,8 +255,8 @@ class _AuthState extends ConsumerState<AuthScreen> {
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(gradient: dark ? Brushes.heroDark : Brushes.hero, borderRadius: BorderRadius.circular(28)),
                 child: Stack(children: [
-                  const Positioned.fill(child: CustomPaint(painter: HeroScenery(seed: 4, hills: false))),
-                  Positioned(right: -60, top: -50, child: _blob(170, C.lime400.withValues(alpha: 0.08))),
+                  const Positioned.fill(child: CustomPaint(painter: GlowScenery(seed: 4))),
+                  Positioned(right: -60, top: -50, child: _blob(200, C.lime.withValues(alpha: 0.12))),
                   Padding(
                     padding: const EdgeInsets.all(22),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

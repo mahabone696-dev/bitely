@@ -11,7 +11,6 @@ import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/pro.dart';
-import '../widgets/storybook.dart';
 import '../services/companion.dart';
 import '../widgets/companion.dart';
 
@@ -44,13 +43,11 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
       gap: 16,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
       children: [
-        const ScreenHeader(eyebrow: 'Your progress', title: 'Insights'),
-        if (s.isPro && companion != null)
-          CompanionCard(
-            companion: companion,
-            reaction: reactToStreak(streak: d.streak, onTargetDays: d.daysOnTarget, days: d.loggedDays, name: companion.name, species: companion.species),
-            onTap: () => context.push('/more/companion'),
-          ),
+        ScreenHeader(
+          eyebrow: 'Insights & performance',
+          title: 'Insights',
+          trailing: CircleIconButton(icon: Icons.calendar_month_rounded, tooltip: 'History', onTap: () => context.go('/more/history')),
+        ),
         PillSegmented(
           options: ['7 days', s.isPro ? '30 days' : '30 days · PRO'],
           selected: r == 7 ? 0 : 1,
@@ -62,59 +59,71 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
             }
           },
         ),
-        _SummaryHero(d),
+        if (s.isPro && companion != null)
+          CompanionCard(
+            companion: companion,
+            reaction: reactToStreak(streak: d.streak, onTargetDays: d.daysOnTarget, days: d.loggedDays, name: companion.name, species: companion.species),
+            onTap: () => context.push('/more/companion'),
+          ),
         BitelyCard(
+          gradient: Brushes.hero,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Daily calories', style: context.tt.titleMedium),
-              Text(
-                'Bars above the dashed line went over your ${s.calorieGoal} kcal goal',
-                style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant),
-              ),
-              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(child: Text('Calories', style: context.tt.titleLarge)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: C.glassBorder)),
+                  child: Text(r == 7 ? 'This week' : 'Last 30 days', style: context.tt.labelMedium),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                Text(d.loggedDays == 0 ? '–' : thousands(d.avgCalories), style: context.tt.displaySmall),
+                const SizedBox(width: 6),
+                Text('kcal / day', style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant)),
+              ]),
+              const SizedBox(height: 2),
+              Row(children: [
+                const Icon(Icons.track_changes_rounded, size: 14, color: C.lime),
+                const SizedBox(width: 4),
+                Text('${d.daysOnTarget} of ${d.loggedDays} logged days on target',
+                    style: context.tt.labelMedium?.copyWith(color: C.lime)),
+              ]),
+              const SizedBox(height: 18),
               BarChart(
                 values: d.calories.map((c) => c.toDouble()).toList(),
                 labels: d.rangeDays <= 7
-                    ? [for (final x in d.days) DateFormat('EEEEE').format(dateOfEpochDay(x))]
+                    ? [for (final x in d.days) DateFormat('EEE').format(dateOfEpochDay(x))]
                     : [
                         for (var i = 0; i < d.days.length; i++)
                           (i % 5 == 0 || i == d.days.length - 1) ? '${dateOfEpochDay(d.days[i]).day}' : '',
                       ],
                 goal: s.calorieGoal.toDouble(),
                 goalLabel: 'Goal',
-                height: 130,
+                showValues: true,
+                height: 150,
               ),
+              const SizedBox(height: 10),
+              Text('Amber bars went over your ${thousands(s.calorieGoal)} kcal goal',
+                  style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
             ],
           ),
         ),
-        ProLocked(
-          feature: 'insights',
-          title: 'Macro adherence is a Pro insight',
-          child: BitelyCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Macro adherence', style: context.tt.titleMedium),
-                Text('Average per logged day vs your goals', style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
-                const SizedBox(height: 16),
-                MacroRow(p: d.avgProtein, c: d.avgCarbs, f: d.avgFat, pGoal: s.proteinGoalG, cGoal: s.carbsGoalG, fGoal: s.fatGoalG),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    for (final (a, g) in [(d.avgProtein, s.proteinGoalG), (d.avgCarbs, s.carbsGoalG), (d.avgFat, s.fatGoalG)]) ...[
-                      Expanded(
-                        child: Text(
-                          '${g > 0 ? (a / g * 100).round() : 0}% of goal',
-                          style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
+        WeightTrendCard(weights: d.weights, goalKg: s.weightGoalKg),
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: _StreakCard(d)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ProLocked(
+                feature: 'insights',
+                title: 'Macro average is Pro',
+                child: _MacroCard(d: d, pGoal: s.proteinGoalG, cGoal: s.carbsGoalG, fGoal: s.fatGoalG),
+              ),
             ),
-          ),
+          ]),
         ),
         IntrinsicHeight(
           child: Row(
@@ -148,93 +157,101 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
             ],
           ),
         ),
-        WeightTrendCard(weights: d.weights, goalKg: s.weightGoalKg),
       ],
     );
   }
 }
 
-class _SummaryHero extends StatelessWidget {
-  const _SummaryHero(this.d);
+/// Streak ring: on-target days in a row against the selected range, with a glowing flame.
+class _StreakCard extends StatelessWidget {
+  const _StreakCard(this.d);
   final InsightsData d;
   @override
+  Widget build(BuildContext context) => BitelyCard(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('Streak', style: context.tt.titleMedium)),
+            const Icon(Icons.local_fire_department_rounded, size: 18, color: C.fast),
+          ]),
+          const SizedBox(height: 12),
+          Center(
+            child: GradientRing(
+              fraction: d.streak == 0 ? 0 : (d.streak / 7).clamp(0.08, 1.0),
+              diameter: 112,
+              stroke: 10,
+              fill: true,
+              child: Icon(Icons.local_fire_department_rounded,
+                  size: 40, color: C.fast, shadows: [Shadow(color: C.fast.withValues(alpha: 0.8), blurRadius: 18)]),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(child: Text('${d.streak} ${d.streak == 1 ? 'Day' : 'Days'}', style: context.tt.headlineSmall)),
+          Center(
+            child: Text(d.streak == 0 ? 'Start one today' : 'Keep it going!',
+                style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+          ),
+          const Spacer(),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: _mini(context, 'Logged', '${d.loggedDays}/${d.rangeDays}')),
+            Expanded(child: _mini(context, 'On target', '${d.daysOnTarget}')),
+          ]),
+        ]),
+      );
+
+  Widget _mini(BuildContext context, String l, String v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(v, style: context.tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        Text(l, style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
+      ]);
+}
+
+/// Macro average donut (calorie share) with grams and % of goal per macro.
+class _MacroCard extends StatelessWidget {
+  const _MacroCard({required this.d, required this.pGoal, required this.cGoal, required this.fGoal});
+  final InsightsData d;
+  final int pGoal, cGoal, fGoal;
+  @override
   Widget build(BuildContext context) {
-    Widget num(String label, String v) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            v,
-            style: context.tt.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+    final pk = d.avgProtein * 4, ck = d.avgCarbs * 4, fk = d.avgFat * 9, total = pk + ck + fk;
+    int pct(double v) => total <= 0 ? 0 : (v / total * 100).round();
+    Widget row(Color c, String l, double kc, double g, int goal) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(children: [
+            Dot(c, 7),
+            const SizedBox(width: 6),
+            Expanded(child: Text(l, style: context.tt.labelMedium)),
+            Text('${pct(kc)}% · ${g.round()}g', style: context.tt.labelMedium?.copyWith(color: context.cs.onSurfaceVariant)),
+          ]),
+        );
+    return BitelyCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Macro average', style: context.tt.titleMedium),
+        const SizedBox(height: 12),
+        Center(
+          child: MacroDonut(
+            p: d.avgProtein,
+            c: d.avgCarbs,
+            f: d.avgFat,
+            diameter: 112,
+            stroke: 12,
+            center: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(d.loggedDays == 0 ? '–' : thousands(d.avgCalories), style: context.tt.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+              Text('kcal', style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
+            ]),
           ),
-          Text(label, style: context.tt.labelMedium?.copyWith(color: Colors.white60)),
-        ],
-      ),
-    );
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        gradient: Brushes.insightHero,
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: const [BoxShadow(color: Color(0x554C3F7A), blurRadius: 28, offset: Offset(0, 10), spreadRadius: -8)],
-      ),
-      child: Stack(
-        children: [
-          const Positioned.fill(child: CustomPaint(painter: HeroScenery())),
-          Positioned(
-            right: -70,
-            top: -70,
-            child: Container(
-              width: 200,
-              height: 200,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.05)),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Current streak', style: context.tt.labelLarge?.copyWith(color: Colors.white70)),
-                          ValueUnit(
-                            '${d.streak}',
-                            d.streak == 1 ? 'day' : 'days',
-                            style: context.tt.displayMedium,
-                            color: Colors.white,
-                            mutedColor: Colors.white70,
-                          ),
-                          Text('on target in a row', style: context.tt.bodySmall?.copyWith(color: Colors.white60)),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.1)),
-                      child: const Icon(Icons.local_fire_department_rounded, size: 32, color: C.lime400),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Container(height: 1, color: Colors.white.withValues(alpha: 0.12)),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    num('Avg kcal', d.loggedDays == 0 ? '–' : '${d.avgCalories}'),
-                    num('On target', '${d.daysOnTarget}/${d.loggedDays}'),
-                    num('Days logged', '${d.loggedDays}/${d.rangeDays}'),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        row(C.protein, 'Protein', pk, d.avgProtein, pGoal),
+        row(C.carbs, 'Carbs', ck, d.avgCarbs, cGoal),
+        row(C.fat, 'Fat', fk, d.avgFat, fGoal),
+        const SizedBox(height: 8),
+        Text(
+          'Protein ${pGoal > 0 ? (d.avgProtein / pGoal * 100).round() : 0}% of goal',
+          style: context.tt.labelSmall?.copyWith(color: C.lime),
+        ),
+      ]),
     );
   }
 }
@@ -299,38 +316,34 @@ class WeightTrendCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const TintedIcon(Icons.monitor_weight_rounded, C.weight, size: 32),
-              const SizedBox(width: 8),
-              Expanded(child: Text(title, style: context.tt.titleMedium)),
-              if (has)
-                Text(
-                  '${change <= 0 ? '▼' : '▲'} ${formatKg(change.abs())} kg',
-                  style: context.tt.labelLarge?.copyWith(color: change <= 0 ? context.cs.primary : C.weight),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: Text(title, style: context.tt.titleLarge)),
+            if (goalKg > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: C.glassBorder)),
+                child: Text('Goal ${formatKg(goalKg)} kg', style: context.tt.labelMedium),
+              ),
+          ]),
           if (has) ...[
-            LineChart(points: weights.map((w) => w.weightKg).toList(), goal: goalKg > 0 ? goalKg : null, color: C.weight, height: 120),
+            const SizedBox(height: 6),
+            Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+              Text(formatKg(weights.last.weightKg), style: context.tt.displaySmall),
+              const SizedBox(width: 6),
+              Text('kg', style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant)),
+            ]),
+            Row(children: [
+              Icon(change <= 0 ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded, size: 14, color: change <= 0 ? C.teal : C.fast),
+              const SizedBox(width: 4),
+              Text('${formatKg(change.abs())} kg over ${weights.length} weigh-ins',
+                  style: context.tt.labelMedium?.copyWith(color: change <= 0 ? C.teal : C.fast)),
+            ]),
+            const SizedBox(height: 14),
+            LineChart(points: weights.map((w) => w.weightKg).toList(), goal: goalKg > 0 ? goalKg : null, color: C.teal, height: 120),
+          ] else ...[
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: StatTile(label: 'Latest', value: formatKg(weights.last.weightKg), unit: 'kg', accent: C.weight),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: StatTile(label: 'Goal', value: goalKg > 0 ? formatKg(goalKg) : '–', unit: goalKg > 0 ? 'kg' : ''),
-                ),
-              ],
-            ),
-          ] else
-            Text(
-              'Log two or more weigh-ins to see your trend.',
-              style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant),
-            ),
+            Text('Log two or more weigh-ins to see your trend.', style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant)),
+          ],
         ],
       ),
     );

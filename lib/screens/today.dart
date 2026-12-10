@@ -9,7 +9,6 @@ import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/pro.dart';
-import '../widgets/storybook.dart';
 import '../services/companion.dart';
 import '../widgets/companion.dart';
 
@@ -38,28 +37,51 @@ class _TodayState extends ConsumerState<TodayScreen> {
     final waterMl = water.fold<int>(0, (a, w) => a + w.amountMl);
     final first = s.userName.trim().split(' ').first;
 
-    return PageList(gap: 16, padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    final companion = ref.watch(companionProvider);
+    final showCompanion = ref.watch(isProProvider) && companion != null;
+    return PageList(gap: 14, padding: const EdgeInsets.fromLTRB(16, 8, 16, 130), children: [
       Padding(
-        padding: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.only(top: 8, bottom: 2),
         child: Row(children: [
+          if (showCompanion)
+            GestureDetector(
+              onTap: () => context.push('/more/companion'),
+              child: CompanionAvatar(companion: companion, size: 48, animate: false, badge: false),
+            )
+          else
+            _Initials(first.isEmpty || s.isGuest ? null : first),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
                 day == today ? greeting() + (first.isNotEmpty && !s.isGuest ? ', $first' : '') : formatEpochDay(day, 'EEEE'),
-                style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant),
+                style: context.tt.titleLarge?.copyWith(fontSize: 21),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              Text(friendlyDay(day), style: context.tt.headlineLarge),
+              Text(day == today ? 'Stay consistent. Results follow.' : friendlyDay(day),
+                  style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
           ),
-          _DayPicker(
-            day: day,
-            canForward: day < today,
-            onShift: (d) => setState(() => _day = day + d),
-            onToday: () => setState(() => _day = null),
+          CircleIconButton(
+            icon: Icons.insights_rounded,
+            tooltip: 'Insights',
+            badge: entries.isNotEmpty,
+            onTap: () => context.go('/insights'),
           ),
         ]),
       ),
-      _Hero(kcal: kcal, p: p, c: c, f: f),
+      _Hero(
+        kcal: kcal,
+        day: day,
+        dayPicker: _DayPicker(
+          day: day,
+          canForward: day < today,
+          onShift: (d) => setState(() => _day = day + d),
+          onToday: () => setState(() => _day = null),
+        ),
+      ),
+      MacroChips(p: p, c: c, f: f, pGoal: s.proteinGoalG, cGoal: s.carbsGoalG, fGoal: s.fatGoalG),
       if (day == today)
         CompanionSlot(
           reaction: reactTo(
@@ -76,8 +98,8 @@ class _TodayState extends ConsumerState<TodayScreen> {
               fastActive: fast != null,
               fastProgress: fast == null ? 0 : (now - fast.startMillis) / (fast.targetHours * 3600000),
             ),
-            name: ref.watch(companionProvider)?.name ?? 'Sprig',
-            species: ref.watch(companionProvider)?.species ?? CompanionSpecies.sprig,
+            name: companion?.name ?? 'Sprig',
+            species: companion?.species ?? CompanionSpecies.sprig,
           ),
         ),
       IntrinsicHeight(
@@ -102,7 +124,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
               tint: C.fast,
               label: fast != null ? 'Fasting · ${fast.presetLabel}' : 'Fasting',
               value: Text(fast != null ? formatDuration(fast.durationMillis(now)) : 'Not started',
-                  style: context.tt.titleLarge?.copyWith(fontWeight: FontWeight.w800), maxLines: 1),
+                  style: context.tt.titleLarge?.copyWith(fontWeight: FontWeight.w700), maxLines: 1),
               progress: fast == null ? 0 : fast.durationMillis(now) / (fast.targetHours * 3600000),
               onTap: () => context.push('/more/fasting'),
               action: fast != null ? const Dot(C.fast, 8) : null,
@@ -110,7 +132,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
           ),
         ]),
       ),
-      SectionHeader('Meals',
+      SectionHeader('Logged meals',
           trailing: Text('${entries.length} logged', style: context.tt.labelLarge?.copyWith(color: context.cs.onSurfaceVariant))),
       for (final m in MealType.values)
         MealCard(
@@ -122,11 +144,31 @@ class _TodayState extends ConsumerState<TodayScreen> {
       if (!s.isPro)
         ProUpsellCard(
           title: 'Hit your target more often',
-          text: 'Pro adds full-week meal plans, 30-day insights and unlimited recipes. 7 days free.',
+          text: 'Pro adds full-week meal plans, 30-day insights, unlimited recipes and your Companion. 7 days free.',
           onTap: () => openPaywall(context, 'today'),
         ),
     ]);
   }
+}
+
+class _Initials extends StatelessWidget {
+  const _Initials(this.name);
+  final String? name;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 48,
+        height: 48,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(colors: [Color(0xFF22272E), Color(0xFF14171B)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          border: Border.all(color: C.lime.withValues(alpha: 0.5), width: 1.4),
+          boxShadow: [BoxShadow(color: C.lime.withValues(alpha: 0.18), blurRadius: 14)],
+        ),
+        child: name == null
+            ? Icon(Icons.person_rounded, color: context.cs.onSurfaceVariant)
+            : Text(name!.characters.first.toUpperCase(), style: context.tt.titleLarge?.copyWith(color: C.lime)),
+      );
 }
 
 class _DayPicker extends StatelessWidget {
@@ -136,85 +178,106 @@ class _DayPicker extends StatelessWidget {
   final ValueChanged<int> onShift;
   final VoidCallback onToday;
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          color: context.cs.surface,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [BoxShadow(color: context.bx.cardShadow, blurRadius: 12, offset: const Offset(0, 4), spreadRadius: -4)],
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Previous day',
-              onPressed: () => onShift(-1),
-              icon: const Icon(Icons.chevron_left_rounded)),
-          InkWell(
-            onTap: onToday,
-            borderRadius: BorderRadius.circular(12),
+  Widget build(BuildContext context) {
+    Widget arrow(IconData i, String tip, VoidCallback? on) => InkResponse(
+          onTap: on,
+          radius: 18,
+          child: Tooltip(
+            message: tip,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              child: Text(formatEpochDay(day, 'd MMM'), style: context.tt.labelLarge),
+              padding: const EdgeInsets.all(6),
+              child: Icon(i, size: 18, color: on == null ? context.cs.onSurfaceVariant.withValues(alpha: 0.4) : context.cs.onSurface),
             ),
           ),
-          IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Next day',
-              onPressed: canForward ? () => onShift(1) : null,
-              icon: const Icon(Icons.chevron_right_rounded)),
-        ]),
-      );
-}
-
-class _Hero extends ConsumerWidget {
-  const _Hero({required this.kcal, required this.p, required this.c, required this.f});
-  final int kcal;
-  final double p, c, f;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(settingsProvider);
-    final pct = s.calorieGoal > 0 ? kcal * 100 ~/ s.calorieGoal : 0;
-    Widget stat(String label, String v) => Expanded(
-          child: Column(children: [
-            Text(v, style: context.tt.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
-            Text(label, style: context.tt.labelMedium?.copyWith(color: Colors.white60)),
-          ]),
         );
-    Widget vdiv() => Container(width: 1, height: 36, color: Colors.white.withValues(alpha: 0.15));
     return Container(
-      clipBehavior: Clip.antiAlias,
+      height: 36,
       decoration: BoxDecoration(
-        gradient: context.bx.hero,
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: const [BoxShadow(color: Color(0x55302545), blurRadius: 30, offset: Offset(0, 12), spreadRadius: -10)],
+        color: const Color(0x0DFFFFFF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: context.bx.cardBorder),
       ),
-      child: Stack(children: [
-        const Positioned.fill(child: CustomPaint(painter: HeroScenery())),
-        Positioned(right: -90, top: -90, child: _blob(220, Colors.white.withValues(alpha: 0.05))),
-        Positioned(left: -70, bottom: -70, child: _blob(180, const Color(0x14F4D98A))),
-        Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(children: [
-            CalorieRing(consumed: kcal, goal: s.calorieGoal, diameter: 216, stroke: 20),
-            const SizedBox(height: 20),
-            Row(children: [
-              stat('Eaten', '$kcal'),
-              vdiv(),
-              stat('Goal', '${s.calorieGoal}'),
-              vdiv(),
-              stat('Of goal', '$pct%'),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        arrow(Icons.chevron_left_rounded, 'Previous day', () => onShift(-1)),
+        InkWell(
+          onTap: onToday,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+            child: Row(children: [
+              Icon(Icons.calendar_today_rounded, size: 13, color: context.cs.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Text(formatEpochDay(day, 'MMM d'), style: context.tt.labelLarge),
             ]),
-            const SizedBox(height: 20),
-            Container(height: 1, color: Colors.white.withValues(alpha: 0.1)),
-            const SizedBox(height: 20),
-            MacroRow(p: p, c: c, f: f, pGoal: s.proteinGoalG, cGoal: s.carbsGoalG, fGoal: s.fatGoalG, onDark: true),
-          ]),
+          ),
         ),
+        arrow(Icons.chevron_right_rounded, 'Next day', canForward ? () => onShift(1) : null),
       ]),
     );
   }
 }
 
-Widget _blob(double s, Color c) => Container(width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, color: c));
+class _Hero extends ConsumerWidget {
+  const _Hero({required this.kcal, required this.day, required this.dayPicker});
+  final int kcal, day;
+  final Widget dayPicker;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider);
+    final goal = s.calorieGoal;
+    final left = goal - kcal;
+    final frac = goal > 0 ? kcal / goal : 0.0;
+    final status = kcal == 0
+        ? 'Log your first meal to get the day moving.'
+        : frac < 0.5
+            ? 'Plenty of room left. Fuel up well.'
+            : frac <= 1
+                ? "Great job! You're on track to hit your goal."
+                : 'A little over today. Tomorrow is a fresh start.';
+    return BitelyCard(
+      gradient: Brushes.hero,
+      radius: 28,
+      padding: const EdgeInsets.fromLTRB(20, 16, 16, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text(friendlyDay(day), style: context.tt.labelLarge?.copyWith(color: context.cs.onSurfaceVariant)),
+          const Spacer(),
+          dayPicker,
+        ]),
+        const SizedBox(height: 12),
+        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('CALORIES', style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant, letterSpacing: 1.4, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(thousands(kcal), style: context.tt.displayMedium?.copyWith(fontSize: 52, height: 1.05)),
+              ),
+              Text('of ${thousands(goal)} kcal', style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant)),
+              const SizedBox(height: 12),
+              Row(children: [
+                Icon(Icons.local_fire_department_rounded, size: 18, color: left >= 0 ? C.lime : C.danger,
+                    shadows: [Shadow(color: (left >= 0 ? C.lime : C.danger).withValues(alpha: 0.7), blurRadius: 8)]),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(left >= 0 ? '${thousands(left)} kcal remaining' : '${thousands(-left)} kcal over',
+                      style: context.tt.labelLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Text(status, style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          CalorieRing(consumed: kcal, goal: goal, diameter: 148, stroke: 13),
+        ]),
+      ]),
+    );
+  }
+}
+
 
 class _Chip extends StatelessWidget {
   const _Chip(this.text, this.color, this.onTap);
@@ -223,14 +286,14 @@ class _Chip extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Material(
-        color: color.withValues(alpha: 0.14),
-        shape: const StadiumBorder(),
+        color: color.withValues(alpha: 0.12),
+        shape: StadiumBorder(side: BorderSide(color: color.withValues(alpha: 0.4))),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Text(text, style: context.tt.labelMedium?.copyWith(color: color)),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Text(text, style: context.tt.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w600)),
           ),
         ),
       );
@@ -258,14 +321,16 @@ class _MiniCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BitelyCard(
         onTap: onTap,
+        radius: 22,
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [TintedIcon(icon, tint, size: 32), const Spacer(), ?action]),
-          const SizedBox(height: 12),
-          Text(label,
-              style: context.tt.labelMedium?.copyWith(color: context.cs.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Row(children: [TintedIcon(icon, tint, size: 34, circle: true), const Spacer(), ?action]),
+          const SizedBox(height: 14),
+          Text(label.toUpperCase(),
+              style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant, letterSpacing: 0.8), maxLines: 1, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 2),
           FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: value),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ProgressBar(progress, color: tint),
         ]),
       );
