@@ -12,6 +12,7 @@ import '../widgets/pro.dart';
 import '../services/companion.dart';
 import '../widgets/companion.dart';
 import '../widgets/skills.dart';
+import '../widgets/entry_actions.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
@@ -30,7 +31,12 @@ class _TodayState extends ConsumerState<TodayScreen> {
     final entries = ref.watch(entriesForDayProvider(day)).value ?? const <FoodEntry>[];
     final water = ref.watch(waterForDayProvider(day)).value ?? const <WaterLog>[];
     final fast = ref.watch(activeFastProvider).value;
-    final now = ref.watch(nowProvider).value ?? DateTime.now().millisecondsSinceEpoch;
+    // The 1 s ticker is only needed for the live fasting timer. Without a running fast, rebuild once a minute (the
+    // greeting and the companion's time-of-day lines) instead of re-laying out the whole page every second.
+    final now = fast != null
+        ? ref.watch(nowProvider).value ?? DateTime.now().millisecondsSinceEpoch
+        : (ref.watch(nowProvider.select((v) => (v.value ?? 0) ~/ 60000)) * 60000).nonZeroOr(DateTime.now().millisecondsSinceEpoch);
+    final yesterday = day == today ? ref.watch(entriesForDayProvider(day - 1)).value ?? const <FoodEntry>[] : const <FoodEntry>[];
     final kcal = entries.fold<int>(0, (a, e) => a + e.calories);
     final p = entries.fold<double>(0, (a, e) => a + e.proteinG);
     final c = entries.fold<double>(0, (a, e) => a + e.carbsG);
@@ -145,7 +151,13 @@ class _TodayState extends ConsumerState<TodayScreen> {
           meal: m,
           items: entries.where((e) => e.mealType == m).toList(),
           onAdd: () => context.push('/log?day=$day&meal=${m.name}'),
-          onDelete: (e) => ref.read(foodRepoProvider).delete(e),
+          onDelete: (e) => deleteEntryWithUndo(context, ref, e),
+          onEdit: (e) => context.push('/log?day=$day&edit=${e.id}'),
+          onCopyPrevious: yesterday.any((e) => e.mealType == m) ? () => copyMealFromPreviousDay(context, ref, day, m) : null,
+          previousKcal: () {
+            final y = yesterday.where((e) => e.mealType == m);
+            return y.isEmpty ? null : y.fold<int>(0, (a, e) => a + e.calories);
+          }(),
         ),
       if (!s.isPro)
         ProUpsellCard(
@@ -351,4 +363,8 @@ class _MiniCard extends StatelessWidget {
           ProgressBar(progress, color: tint),
         ]),
       );
+}
+
+extension on int {
+  int nonZeroOr(int fallback) => this == 0 ? fallback : this;
 }

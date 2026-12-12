@@ -70,6 +70,7 @@ GoRouter buildRouter(Ref ref, {String initialLocation = '/today'}) {
           return LogScreen(
             day: int.tryParse(q['day'] ?? '') ?? todayEpochDay(),
             meal: meal == null || meal.isEmpty ? null : MealType.parse(meal),
+            editId: int.tryParse(q['edit'] ?? ''),
           );
         },
       ),

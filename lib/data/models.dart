@@ -90,6 +90,35 @@ class FoodEntry {
         'photoPath': photoPath,
       };
 
+  FoodEntry copyWith({
+    int? id,
+    String? name,
+    String? servingDescription,
+    int? calories,
+    double? proteinG,
+    double? carbsG,
+    double? fatG,
+    MealType? mealType,
+    int? epochDay,
+    int? createdAtMillis,
+    EntrySource? source,
+  }) =>
+      FoodEntry(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        servingDescription: servingDescription ?? this.servingDescription,
+        calories: calories ?? this.calories,
+        proteinG: proteinG ?? this.proteinG,
+        carbsG: carbsG ?? this.carbsG,
+        fatG: fatG ?? this.fatG,
+        mealType: mealType ?? this.mealType,
+        epochDay: epochDay ?? this.epochDay,
+        createdAtMillis: createdAtMillis ?? this.createdAtMillis,
+        source: source ?? this.source,
+        barcode: barcode,
+        photoPath: photoPath,
+      );
+
   factory FoodEntry.fromMap(Map<String, Object?> m) => FoodEntry(
         id: m['id'] as int,
         name: m['name'] as String,

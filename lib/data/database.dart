@@ -64,12 +64,16 @@ class AppDatabase {
   Stream<T> watch<T>(Set<String> tables, Future<T> Function() query) {
     late StreamController<T> c;
     StreamSubscription<Set<String>>? sub;
+    // Queries can overlap when writes come in quick bursts (e.g. tapping +250 ml several times). Only the newest
+    // query's result is emitted, so a slow older query can never overwrite fresher data on screen.
+    var generation = 0;
     Future<void> run() async {
+      final mine = ++generation;
       try {
         final v = await query();
-        if (!c.isClosed) c.add(v);
+        if (!c.isClosed && mine == generation) c.add(v);
       } catch (e, s) {
-        if (!c.isClosed) c.addError(e, s);
+        if (!c.isClosed && mine == generation) c.addError(e, s);
       }
     }
 
@@ -140,9 +144,47 @@ class FoodRepository {
     _d.notify(_t);
   }
 
+  Future<FoodEntry?> byId(int id) async {
+    final r = await _d.db.query('food_entries', where: 'id = ?', whereArgs: [id], limit: 1);
+    return r.isEmpty ? null : FoodEntry.fromMap(r.first);
+  }
+
+  /// Saves edits to an existing entry (matched by id). Returns false if the entry no longer exists.
+  Future<bool> update(FoodEntry e) async {
+    if (e.id == 0) return false;
+    final n = await _d.db.update('food_entries', e.toMap()..remove('id'), where: 'id = ?', whereArgs: [e.id]);
+    _d.notify(_t);
+    return n > 0;
+  }
+
   Future<void> delete(FoodEntry e) async {
     await _d.db.delete('food_entries', where: 'id = ?', whereArgs: [e.id]);
     _d.notify(_t);
+  }
+
+  /// Puts a just-deleted entry back (Undo), keeping its id and photo.
+  Future<void> restore(FoodEntry e) async {
+    await _d.db.insert('food_entries', e.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    _d.notify(_t);
+  }
+
+  /// Whether any entry still points at [path] (photos can be shared after copying a meal).
+  Future<bool> photoInUse(String path) async =>
+      (Sqflite.firstIntValue(await _d.db.rawQuery('SELECT COUNT(*) FROM food_entries WHERE photoPath = ?', [path])) ?? 0) > 0;
+
+  /// Every photo path still referenced by the log.
+  Future<Set<String>> photoPaths() async => {
+        for (final r in await _d.db.rawQuery('SELECT DISTINCT photoPath FROM food_entries WHERE photoPath IS NOT NULL'))
+          r['photoPath'] as String
+      };
+
+  /// Copies every [meal] entry from [fromDay] onto [toDay] (new ids, fresh timestamps). Returns how many were copied.
+  Future<int> copyMeal(int fromDay, int toDay, MealType meal, {int? nowMillis}) async {
+    final src = (await forDay(fromDay)).where((e) => e.mealType == meal).toList();
+    if (src.isEmpty) return 0;
+    final now = nowMillis ?? DateTime.now().millisecondsSinceEpoch;
+    await addAll([for (final (i, e) in src.indexed) e.copyWith(id: 0, epochDay: toDay, createdAtMillis: now + i)]);
+    return src.length;
   }
 }
 
@@ -164,6 +206,18 @@ class FastRepository {
   Future<int> insert(FastSession f) async {
     final id = await _d.db.insert('fasts', f.toMap());
     _d.notify(_t);
+    return id;
+  }
+
+  /// Starts [f] only if no fast is running, atomically, so a double tap (or two screens) can't create two
+  /// overlapping "active" fasts. Returns the new id, or null when a fast was already running.
+  Future<int?> startIfIdle(FastSession f) async {
+    final id = await _d.db.transaction<int?>((tx) async {
+      final running = Sqflite.firstIntValue(await tx.rawQuery('SELECT COUNT(*) FROM fasts WHERE endMillis IS NULL')) ?? 0;
+      if (running > 0) return null;
+      return tx.insert('fasts', f.toMap());
+    });
+    if (id != null) _d.notify(_t);
     return id;
   }
 
@@ -236,9 +290,11 @@ class RecipeRepository {
         ? await _d.db.query('recipes', orderBy: 'createdAtMillis DESC')
         : await _d.db.query('recipes', where: 'id = ?', whereArgs: [id]);
     if (rs.isEmpty) return [];
-    final ids = rs.map((r) => r['id']).toList();
-    final ings = await _d.db.query('recipe_ingredients',
-        where: 'recipeId IN (${List.filled(ids.length, '?').join(',')})', whereArgs: ids, orderBy: 'position');
+    // Loading everything: one plain query (no IN list). A single recipe: IN with one id. This avoids SQLite's
+    // bound-variable limit (999 on older Android builds), which a big recipe library would otherwise hit.
+    final ings = id == null
+        ? await _d.db.query('recipe_ingredients', orderBy: 'recipeId, position')
+        : await _d.db.query('recipe_ingredients', where: 'recipeId = ?', whereArgs: [id], orderBy: 'position');
     final by = <int, List<RecipeIngredient>>{};
     for (final m in ings) {
       final i = RecipeIngredient.fromMap(m);

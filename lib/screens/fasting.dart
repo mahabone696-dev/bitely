@@ -51,10 +51,18 @@ class _FastingState extends ConsumerState<FastingScreen> {
     super.dispose();
   }
 
+  bool _starting = false;
+
   Future<void> start(FastSession? active) async {
-    if (active != null) return;
-    await ref.read(fastRepoProvider).insert(
-        FastSession(startMillis: DateTime.now().millisecondsSinceEpoch, targetHours: targetHours, presetLabel: targetLabel));
+    if (active != null || _starting) return;
+    _starting = true;
+    try {
+      // Atomic: a double tap can't start two overlapping fasts.
+      await ref.read(fastRepoProvider).startIfIdle(
+          FastSession(startMillis: DateTime.now().millisecondsSinceEpoch, targetHours: targetHours, presetLabel: targetLabel));
+    } finally {
+      _starting = false;
+    }
   }
 
   @override

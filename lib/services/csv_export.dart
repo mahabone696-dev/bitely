@@ -8,7 +8,13 @@ import '../data/models.dart';
 
 const csvHeader = 'date,meal,name,serving,calories,protein_g,carbs_g,fat_g,source';
 
-String _q(String s) => '"${s.replaceAll('"', '""')}"';
+/// Quotes a text cell. Cells that start with = + - @ (or a tab / carriage return) are prefixed with an apostrophe so
+/// Excel / Sheets show them as text instead of running them as formulas (CSV injection). Food names can come from
+/// untrusted places: Open Food Facts, imported recipe pages and AI replies.
+String _q(String s) {
+  final safe = RegExp(r'^[=+\-@\t\r]').hasMatch(s) ? "'$s" : s;
+  return '"${safe.replaceAll('"', '""')}"';
+}
 String _iso(int day) {
   final d = dateOfEpochDay(day);
   String two(int x) => x.toString().padLeft(2, '0');

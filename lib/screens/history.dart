@@ -91,7 +91,7 @@ class _HistoryState extends ConsumerState<HistoryScreen> {
                         const SizedBox(width: 8),
                         Text(m.label, style: context.tt.labelLarge),
                       ]),
-                      for (final e in items.where((e) => e.mealType == m)) EntryRow(e),
+                      for (final e in items.where((e) => e.mealType == m)) EntryRow(e, onTap: () => context.push('/log?day=${e.epochDay}&edit=${e.id}')),
                     ],
                 ]),
         ),

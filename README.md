@@ -24,6 +24,7 @@ flutter build apk --release --target-platform android-arm64   # slim (~22 MB) si
 flutter test test/services_test.dart          # 18 unit tests (logic, auth, DB via sqflite ffi, companion)
 flutter test test/skills_test.dart            # 19 unit tests (Companion Skills maths, gating, persistence)
 flutter test test/scan_gate_test.dart         # 12 tests (one free lifetime photo scan shared by camera + gallery, paywall from the 2nd attempt, Pro unlimited)
+flutter test test/stress_test.dart            # 19 stress / edge-case tests (hostile AI + barcode data, CSV injection, 5k entries, 1.2k recipes, concurrent fasts, undo, photo sweep)
 flutter test --update-goldens test/screens_golden_test.dart   # re-render docs/screens/*.png
 ```
 
@@ -131,6 +132,18 @@ the device as one JSON blob in shared_preferences (`companion_skills_v1`).
 | Puff | **Light Day** | Boosted hydration check-ins (every 45/60/90 min since your last drink, plus a 07:00–21:00 pace target) and low-calorie picks: recipes ≤ 400 kcal/serving and foods ≤ 200 kcal. | Real (water log + recipes) |
 | Nib | **Meal Stash** | Save a logged meal as a reusable one-tap combo, and a weekly meal-prep list (task + weekday, tick off, clear done). | Real (local) |
 | Glim | **Night Guide** | Late-night eating cutoff (default 20:00) with a countdown and a notice on Add food after it, an evening wind-down checklist (default 21:30) and a next-day preview (tomorrow's target + planned meals). | Real (local + meal plan) |
+
+## Logging quality-of-life
+
+* **Edit any entry**: tap a logged food on Today or in History to change its name, serving, calories, macros or meal (`/log?edit=<id>`).
+  The same screen has **Delete entry**.
+* **Undo delete**: removing an entry shows a 5 s *Undo* snackbar that restores it with its id and photo.
+* **Portion chips** (×0.5 / ×1 / ×1.5 / ×2) under Calories scale the draft's calories, macros and serving text (`100 g` → `150 g`).
+  Typing a number by hand makes that the new ×1.
+* **Same as yesterday**: an empty meal on Today offers a one-tap copy of yesterday's same meal (with its kcal).
+* **Sanity limits**: one entry is capped at 10,000 kcal and 1,000 g per macro (manual entry and AI replies alike).
+* **Meal plan → log** skips items already applied, so tapping it twice no longer doubles the day.
+* Thumbnails of deleted entries are swept at start-up (`services/photo_sweep.dart`), keeping anything younger than an hour.
 
 Reminders and check-ins are **in-app prompts** (Today / Add food) while KCALORA is open; the app has no background notification plugin.
 

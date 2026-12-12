@@ -614,9 +614,23 @@ class FoodAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = entry.photoPath;
     final r = BorderRadius.circular(size * 0.3);
-    if (path != null && File(path).existsSync()) {
-      return ClipRRect(borderRadius: r, child: Image.file(File(path), width: size, height: size, fit: BoxFit.cover));
+    if (path != null) {
+      // No synchronous existsSync() in build (this row is on Today, which rebuilds often): a missing file falls back
+      // to the initial tile via errorBuilder. Decode at display size instead of the full 320 px thumbnail.
+      return ClipRRect(
+        borderRadius: r,
+        child: Image.file(File(path),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+            errorBuilder: (context, _, _) => _initialTile(context, r)),
+      );
     }
+    return _initialTile(context, r);
+  }
+
+  Widget _initialTile(BuildContext context, BorderRadius r) {
     final tint = entry.mealType.tint;
     return Container(
       width: size,
@@ -635,11 +649,23 @@ class FoodAvatar extends StatelessWidget {
 
 /// A logged food as an inner glass row: thumbnail, name + serving, macro dots and calories.
 class EntryRow extends StatelessWidget {
-  const EntryRow(this.entry, {super.key, this.onDelete});
+  const EntryRow(this.entry, {super.key, this.onDelete, this.onTap});
   final FoodEntry entry;
   final VoidCallback? onDelete;
+  /// Tap to edit (Today). Null = read-only row (History).
+  final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final row = _row(context);
+    if (onTap == null) return row;
+    return Semantics(
+      button: true,
+      label: 'Edit ${entry.name}',
+      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(18), child: row),
+    );
+  }
+
+  Widget _row(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
         decoration: BoxDecoration(
           color: const Color(0x0AFFFFFF),
@@ -701,11 +727,24 @@ class SmallIconCircle extends StatelessWidget {
 }
 
 class MealCard extends StatelessWidget {
-  const MealCard({super.key, required this.meal, required this.items, required this.onAdd, required this.onDelete});
+  const MealCard({
+    super.key,
+    required this.meal,
+    required this.items,
+    required this.onAdd,
+    required this.onDelete,
+    this.onEdit,
+    this.onCopyPrevious,
+    this.previousKcal,
+  });
   final MealType meal;
   final List<FoodEntry> items;
   final VoidCallback onAdd;
   final ValueChanged<FoodEntry> onDelete;
+  final ValueChanged<FoodEntry>? onEdit;
+  /// Shown on an empty meal when the day before had this meal logged: one tap copies it over.
+  final VoidCallback? onCopyPrevious;
+  final int? previousKcal;
   @override
   Widget build(BuildContext context) {
     final t = meal.tint;
@@ -752,11 +791,23 @@ class MealCard extends StatelessWidget {
               ),
             ),
           ),
+          if (onCopyPrevious != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onCopyPrevious,
+                style: TextButton.styleFrom(foregroundColor: t, visualDensity: VisualDensity.compact),
+                icon: const Icon(Icons.content_copy_rounded, size: 15),
+                label: Text('Same as yesterday${previousKcal == null ? '' : ' · $previousKcal kcal'}'),
+              ),
+            ),
+          ],
         ] else ...[
           const SizedBox(height: 12),
           for (var i = 0; i < items.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
-            EntryRow(items[i], onDelete: () => onDelete(items[i])),
+            EntryRow(items[i], onDelete: () => onDelete(items[i]), onTap: onEdit == null ? null : () => onEdit!(items[i])),
           ],
         ],
       ]),

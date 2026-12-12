@@ -127,7 +127,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
             if (s.isPro) ...[
               Text('Fine-tune by hand', style: context.tt.titleSmall),
               const SizedBox(height: 10),
-              _IntField('Calories', s.calorieGoal, 'kcal', (v) => ctl.update((x) => x.copyWith(calorieGoal: v))),
+              _IntField('Calories', s.calorieGoal, 'kcal', (v) => ctl.update((x) => x.copyWith(calorieGoal: v)), null, 800, 10000),
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: _IntField('Protein', s.proteinGoalG, 'g', (v) => ctl.update((x) => x.copyWith(proteinGoalG: v)), C.protein)),
@@ -385,9 +385,12 @@ class _TextSettingState extends State<_TextSetting> {
 }
 
 class _IntField extends StatefulWidget {
-  const _IntField(this.label, this.value, this.suffix, this.onChanged, [this.accent]);
+  const _IntField(this.label, this.value, this.suffix, this.onChanged, [this.accent, this.min = 0, this.max = 1000]);
   final String label, suffix;
   final int value;
+  /// Only values in [min, max] are saved. While typing "1800" the field passes through 1, 18 and 180; those (and an
+  /// empty field) are never written, so a half-typed or cleared field can't set a 0 kcal goal.
+  final int min, max;
   final ValueChanged<int> onChanged;
   final Color? accent;
   @override
@@ -400,7 +403,8 @@ class _IntFieldState extends State<_IntField> {
   void didUpdateWidget(_IntField old) {
     super.didUpdateWidget(old);
     final cur = int.tryParse(c.text) ?? 0;
-    if (cur != widget.value) c.text = widget.value == 0 ? '' : '${widget.value}';
+    // Only follow changes made elsewhere (e.g. the goal wizard); never overwrite what the user is mid-way typing.
+    if (old.value != widget.value && cur != widget.value) c.text = widget.value == 0 ? '' : '${widget.value}';
   }
 
   @override
@@ -416,6 +420,9 @@ class _IntFieldState extends State<_IntField> {
         suffix: widget.suffix,
         accent: widget.accent,
         digitsOnly: true,
-        onChanged: (v) => widget.onChanged(int.tryParse(v.length > 5 ? v.substring(0, 5) : v) ?? 0),
+        onChanged: (v) {
+          final n = int.tryParse(v.length > 5 ? v.substring(0, 5) : v);
+          if (n != null && n >= widget.min && n <= widget.max) widget.onChanged(n);
+        },
       );
 }
