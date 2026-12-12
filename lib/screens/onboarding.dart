@@ -218,15 +218,21 @@ class _AuthState extends ConsumerState<AuthScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
     });
     final auth = ref.read(authProvider);
-    final r = _signUp
-        ? await auth.signUp(_name.text, _email.text, _password.text)
-        : await auth.signIn(_email.text, _password.text);
+    AuthResult r;
+    try {
+      r = _signUp
+          ? await auth.signUp(_name.text, _email.text, _password.text)
+          : await auth.signIn(_email.text, _password.text);
+    } catch (e) {
+      r = AuthError('Something went wrong on this device ($e). Please try again.');
+    }
     if (!mounted) return;
     setState(() => _busy = false);
     switch (r) {

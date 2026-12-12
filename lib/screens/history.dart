@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
+import '../services/insights.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
@@ -112,7 +113,8 @@ class _WeekCard extends StatelessWidget {
     final values = [for (final d in week) (by[d]?.calories ?? 0).toDouble()];
     final logged = values.where((v) => v > 0).toList();
     final avg = logged.isEmpty ? 0 : logged.reduce((a, b) => a + b) ~/ logged.length;
-    final onTarget = logged.where((v) => v <= goal).length;
+    // Same rule as Insights and the streak: logged and within 5 % of the goal.
+    final hit = logged.where((v) => onTarget(v.round(), goal)).length;
     return BitelyCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Last 7 days', style: context.tt.titleMedium),
@@ -120,7 +122,7 @@ class _WeekCard extends StatelessWidget {
         Row(children: [
           Expanded(child: StatTile(label: 'Daily average', value: '$avg', unit: 'kcal')),
           const SizedBox(width: 12),
-          Expanded(child: StatTile(label: 'Days on target', value: '$onTarget', unit: '/ ${logged.length}')),
+          Expanded(child: StatTile(label: 'Days on target', value: '$hit', unit: '/ ${logged.length}')),
         ]),
         const SizedBox(height: 20),
         BarChart(

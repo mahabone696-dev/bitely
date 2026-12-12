@@ -493,6 +493,7 @@ class _LinePainter extends CustomPainter {
   final double progress;
   @override
   void paint(Canvas canvas, Size size) {
+    if (points.isEmpty) return; // nothing to draw (and reduce() on an empty list would throw)
     final all = [...points, ?goal];
     var lo = all.reduce(math.min), hi = all.reduce(math.max);
     if (hi - lo < 1) {

@@ -28,6 +28,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
     final today = todayEpochDay();
     final day = _day ?? today;
     final s = ref.watch(settingsProvider);
+    final isPro = ref.watch(isProProvider);
     final entries = ref.watch(entriesForDayProvider(day)).value ?? const <FoodEntry>[];
     final water = ref.watch(waterForDayProvider(day)).value ?? const <WaterLog>[];
     final fast = ref.watch(activeFastProvider).value;
@@ -159,7 +160,7 @@ class _TodayState extends ConsumerState<TodayScreen> {
             return y.isEmpty ? null : y.fold<int>(0, (a, e) => a + e.calories);
           }(),
         ),
-      if (!s.isPro)
+      if (!isPro)
         ProUpsellCard(
           title: 'Hit your target more often',
           text: 'Pro adds full-week meal plans, 30-day insights, unlimited recipes, your Companion and its special skill. 7 days free.',

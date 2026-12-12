@@ -28,8 +28,9 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(settingsProvider);
+    final isPro = ref.watch(isProProvider);
     // If Pro lapses while on 30 days, fall back to the free range.
-    final r = s.isPro ? range : 7;
+    final r = isPro ? range : 7;
     final today = todayEpochDay();
     final d = InsightsData.build(
       range: r,
@@ -39,6 +40,7 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
       weights: ref.watch(weightsProvider).value ?? const [],
       fasts: ref.watch(completedFastsProvider).value ?? const [],
       water: ref.watch(waterTotalsProvider(today - 89)).value ?? const [],
+      goalFor: (day) => ref.read(targetsProvider(day)).kcal,
     );
     final companion = ref.watch(companionProvider);
     final skill = ref.watch(activeSkillProvider);
@@ -53,17 +55,17 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
           trailing: CircleIconButton(icon: Icons.calendar_month_rounded, tooltip: 'History', onTap: () => context.go('/more/history')),
         ),
         PillSegmented(
-          options: ['7 days', s.isPro ? '30 days' : '30 days · PRO'],
+          options: ['7 days', isPro ? '30 days' : '30 days · PRO'],
           selected: r == 7 ? 0 : 1,
           onSelect: (i) {
-            if (i == 1 && !s.isPro) {
+            if (i == 1 && !isPro) {
               openPaywall(context, 'insights');
             } else {
               setState(() => range = i == 0 ? 7 : 30);
             }
           },
         ),
-        if (s.isPro && companion != null)
+        if (isPro && companion != null)
           CompanionCard(
             companion: companion,
             reaction: reactToStreak(streak: streak, onTargetDays: d.daysOnTarget, days: d.loggedDays, name: companion.name, species: companion.species),

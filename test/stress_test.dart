@@ -174,7 +174,7 @@ void main() {
       final repo = RecipeRepository(db);
       await db.db.transaction((tx) async {
         for (var i = 0; i < 1200; i++) {
-          final id = await tx.insert('recipes', Recipe(name: 'R$i', servings: 2, createdAtMillis: i).toMap());
+          final id = await tx.insert('recipes', {...Recipe(name: 'R$i', servings: 2, createdAtMillis: i).toMap(), 'owner': repo.owner});
           await tx.insert('recipe_ingredients', RecipeIngredient(name: 'I$i', calories: i).toMap(id, 0));
         }
       });

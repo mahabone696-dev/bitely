@@ -384,8 +384,11 @@ StreakResult skillStreak({
   Set<int> relaxed = const {},
   bool strict = false,
   Set<int> failDays = const {},
-  int lookback = 180,
+  int? lookback,
 }) {
+  // Look back to the first logged (or relaxed) day so a long streak isn't capped; at most 10 years.
+  final first = [...byDay.keys.where((d) => (byDay[d] ?? 0) > 0), ...relaxed].fold<int>(today, (a, d) => d < a ? d : a);
+  lookback ??= (today - first).clamp(0, 3650);
   var streak = 0;
   int? lastShield;
   final shielded = <int>[];

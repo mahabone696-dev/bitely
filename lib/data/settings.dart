@@ -53,6 +53,10 @@ class UserSettings {
   final bool isPro;
   final String proPlan;
   final int proSinceMillis, trialEndsMillis;
+  /// Store builds: Pro stays on until this time unless the store re-confirms the subscription (0 = no expiry, mock
+  /// builds). Each confirmed purchase / restore pushes it forward, so Pro survives being offline for a while but
+  /// lapses once a subscription is cancelled and no longer restorable.
+  final int proValidUntilMillis;
 
   const UserSettings({
     this.calorieGoal = 2000,
@@ -86,7 +90,14 @@ class UserSettings {
     this.proPlan = '',
     this.proSinceMillis = 0,
     this.trialEndsMillis = 0,
+    this.proValidUntilMillis = 0,
   });
+
+  /// Pro right now: purchased and, for store builds, confirmed recently enough.
+  bool proActiveAt(int nowMillis) => isPro && (proValidUntilMillis == 0 || nowMillis < proValidUntilMillis);
+
+  /// Whose data is shown: the account id, the guest, or nobody (see AppDatabase.guestOwner / noOwner).
+  int get owner => userId >= 0 ? userId : (isGuest ? 0 : -1);
 
   bool get signedIn => userId >= 0 || isGuest;
   static bool _ready(String url, String key, String model) =>
@@ -109,7 +120,7 @@ class UserSettings {
     bool? onboardingSeen, int? userId, bool? isGuest, String? userName, String? userEmail,
     bool? goalsConfigured, String? sex, int? birthYear, double? heightCm, double? weightKg, int? activity,
     String? direction, double? rateKgPerWeek, bool? imperial,
-    bool? isPro, String? proPlan, int? proSinceMillis, int? trialEndsMillis,
+    bool? isPro, String? proPlan, int? proSinceMillis, int? trialEndsMillis, int? proValidUntilMillis,
   }) =>
       UserSettings(
         calorieGoal: calorieGoal ?? this.calorieGoal,
@@ -143,6 +154,7 @@ class UserSettings {
         proPlan: proPlan ?? this.proPlan,
         proSinceMillis: proSinceMillis ?? this.proSinceMillis,
         trialEndsMillis: trialEndsMillis ?? this.trialEndsMillis,
+        proValidUntilMillis: proValidUntilMillis ?? this.proValidUntilMillis,
       );
 
   static UserSettings load(SharedPreferences p) {
@@ -189,11 +201,24 @@ class UserSettings {
       proPlan: p.getString('proPlan') ?? d.proPlan,
       proSinceMillis: p.getInt('proSinceMillis') ?? d.proSinceMillis,
       trialEndsMillis: p.getInt('trialEndsMillis') ?? d.trialEndsMillis,
+      proValidUntilMillis: p.getInt('proValidUntilMillis') ?? d.proValidUntilMillis,
     );
   }
 
-  Future<void> save(SharedPreferences p) async {
+  /// Keys holding API keys. The app keeps these in the platform keystore (see data/secrets.dart), not in
+  /// SharedPreferences; [save] only writes them when [secrets] is true (tests and the one-time migration path).
+  static const secretKeys = ['aiApiKey', 'aiImageApiKey'];
+
+  /// Keys that belong to the signed-in person rather than the device (see data/profile_vault.dart).
+  static const profileKeys = [
+    'calorieGoal', 'proteinGoalG', 'carbsGoalG', 'fatGoalG', 'waterGoalMl', 'weightGoalKg', 'goalsConfigured', 'sex',
+    'birthYear', 'heightCm', 'weightKg', 'activity', 'direction', 'rateKgPerWeek', 'imperial',
+  ];
+
+  Future<void> save(SharedPreferences p, {bool secrets = true}) async {
     await Future.wait([
+      if (secrets) p.setString('aiApiKey', aiApiKey) else p.remove('aiApiKey'),
+      if (secrets) p.setString('aiImageApiKey', aiImageApiKey) else p.remove('aiImageApiKey'),
       p.setInt('calorieGoal', calorieGoal),
       p.setInt('proteinGoalG', proteinGoalG),
       p.setInt('carbsGoalG', carbsGoalG),
@@ -202,11 +227,9 @@ class UserSettings {
       p.setDouble('weightGoalKg', weightGoalKg),
       p.setString('aiBaseUrl', aiBaseUrl),
       p.setString('aiModel', aiModel),
-      p.setString('aiApiKey', aiApiKey),
       p.setBool('aiDefaultsV2', true),
       p.setString('aiImageModel', aiImageModel),
       p.setString('aiImageBaseUrl', aiImageBaseUrl),
-      p.setString('aiImageApiKey', aiImageApiKey),
       p.setBool('forceMock', forceMock),
       p.setBool('onboardingSeen', onboardingSeen),
       p.setInt('userId', userId),
@@ -226,6 +249,7 @@ class UserSettings {
       p.setString('proPlan', proPlan),
       p.setInt('proSinceMillis', proSinceMillis),
       p.setInt('trialEndsMillis', trialEndsMillis),
+      p.setInt('proValidUntilMillis', proValidUntilMillis),
     ]);
   }
 }

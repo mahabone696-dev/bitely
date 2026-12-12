@@ -88,13 +88,13 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
           File(old.imagePath!).deleteSync();
         } catch (_) {}
       }
-      name.text = n;
       if (mounted) {
+        name.text = n;
         setState(() => notice = g.notice);
         showSnack(context, '$n is ready! Active skill: ${g.species.skill.title}');
       }
     } catch (e) {
-      setState(() => error = '$e');
+      if (mounted) setState(() => error = e is StateError ? e.message : '$e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -327,7 +327,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                       File(path).deleteSync();
                     } catch (_) {}
                   }
-                  name.clear();
+                  if (mounted) name.clear();
                 }),
               ),
             ],
@@ -351,8 +351,9 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
         File(old!.imagePath!).deleteSync();
       } catch (_) {}
     }
+    if (!mounted) return;
     name.text = ref.read(companionProvider)?.name ?? '';
-    if (mounted && old != null) showSnack(context, '${sp.skill.title} is now your active skill');
+    if (old != null) showSnack(context, '${sp.skill.title} is now your active skill');
   }
 }
 

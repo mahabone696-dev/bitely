@@ -24,6 +24,7 @@ flutter build apk --release --target-platform android-arm64   # slim (~22 MB) si
 flutter test test/services_test.dart          # 18 unit tests (logic, auth, DB via sqflite ffi, companion)
 flutter test test/skills_test.dart            # 19 unit tests (Companion Skills maths, gating, persistence)
 flutter test test/scan_gate_test.dart         # 12 tests (one free lifetime photo scan shared by camera + gallery, paywall from the 2nd attempt, Pro unlimited)
+flutter test test/accounts_test.dart          # 14 tests (per-account data, v1→v2 migration, profile swap, keystore secrets, Pro expiry)
 flutter test test/stress_test.dart            # 19 stress / edge-case tests (hostile AI + barcode data, CSV injection, 5k entries, 1.2k recipes, concurrent fasts, undo, photo sweep)
 flutter test --update-goldens test/screens_golden_test.dart   # re-render docs/screens/*.png
 ```
@@ -43,15 +44,16 @@ on-device demo companion and says why. On Gemini the portrait is prompt-only (th
 selfie is not sent); on OpenAI-style endpoints the selfie goes to `/images/edits`.
 
 Normally you enter these on the phone in **Settings → AI**: API base URL, API key, vision/chat model, image model, plus an
-optional separate image server/key. The release build ships no key. The key is stored on the device (SharedPreferences) and only
-sent to the base URL you set. "Test connection" does a free `GET {base}/models`.
+optional separate image server/key. The release build ships no key. Keys are stored in the platform keystore
+(`flutter_secure_storage`: Android Keystore-backed encrypted prefs, iOS Keychain; `lib/data/secrets.dart`), never in
+SharedPreferences (keys left there by older builds are moved on first launch), and are only sent to the base URL you set. "Test connection" does a free `GET {base}/models`.
 
 ## What was ported (all persisted locally)
 
 | Area | Notes |
 |---|---|
 | Welcome / onboarding | Three-slide intro → create account / sign in / continue as guest. |
-| Accounts | Local accounts in SQLite. Passwords use **PBKDF2-HMAC-SHA256** with 120k iterations and a random 16-byte salt, compared in constant time; plaintext is never stored. Sign-out is in Settings. |
+| Accounts | Local accounts in SQLite. Passwords use **PBKDF2-HMAC-SHA256** with 120k iterations and a random 16-byte salt, compared in constant time; plaintext is never stored. Sign-out and **Delete account** are in Settings. **Each account (and the guest) has its own data**: every user-data table has an `owner` column (DB schema v2) and repositories only see their owner's rows; goals, body profile, companion and skill data are swapped per person by `ProfileVault`. A guest who creates a new account keeps what they logged. On upgrade, existing data goes to whoever was signed in. |
 | First-run gate | go_router redirect: welcome → auth → body-goal wizard → Today (then the paywall, unless the user is Pro). |
 | Goal wizard | Five steps: sex, birth year, height/weight (metric or imperial), activity, and goal plus pace. **Mifflin-St Jeor** BMR × activity, ±pace×7,700/7 kcal, safety floor, and macros by body weight. The targets drive the whole app. |
 | Food logging | **Photo**: camera or gallery → `FoodEstimator` interface. **Manual** entry, with recent foods. **Barcode**: an Open Food Facts lookup by typed barcode number (camera scanning is not built yet, same as the native app). |
@@ -162,9 +164,12 @@ Reminders and check-ins are **in-app prompts** (Today / Add food) while KCALORA 
   and "Always use demo mock" is off. No key is bundled, and the build never calls a paid API.
 * **Trailblazer steps**: "Demo sync" fills a deterministic sample step count on the device (badged *Demo steps*). Manual entry is the
   real path; no step sensor or health API is connected and nothing leaves the phone.
-* **Billing**: `MockBillingService` unlocks Pro locally after a short delay. **No payment is taken.** The paywall and Settings both
-  say "Test build: simulated". TODO: implement `BillingService` with `in_app_purchase` (Google Play Billing / StoreKit),
-  verify receipts server-side, and restore purchases (see `lib/services/billing.dart`).
+* **Billing**: debug/profile builds and tests use `MockBillingService` (unlocks Pro locally, **no payment**, labelled "Test build").
+  **Release builds use `StoreBillingService`** (`in_app_purchase`: Google Play Billing / StoreKit), or force either with
+  `--dart-define=BITELY_BILLING=store|mock`. Before shipping, create the subscriptions `bitely_pro_annual` and
+  `bitely_pro_monthly` (each with a 7-day free-trial offer) in Play Console and App Store Connect. Purchases are acknowledged,
+  restored on every launch, and each confirmation keeps Pro on for 7 days (offline grace), so cancelled subscriptions lapse.
+  Verification is client-side by default; plug a backend into `PurchaseVerifier` for server-side receipt checks.
 
 ## iOS
 

@@ -179,8 +179,18 @@ class _GoalWizardState extends ConsumerState<GoalWizardScreen> {
 
   Future<void> save() async {
     final p = profile();
-    if (p == null) return;
+    if (p == null || saving) return;
     setState(() => saving = true);
+    try {
+      await _persist(p);
+    } catch (e) {
+      if (mounted) setState(() => error = 'Could not save your plan: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> _persist(BodyProfile p) async {
     final c = GoalCalculator.compute(p);
     final ctl = ref.read(settingsProvider.notifier);
     await ctl.update((s) => s.copyWith(
@@ -212,7 +222,7 @@ class _GoalWizardState extends ConsumerState<GoalWizardScreen> {
     } else {
       context.go('/today');
       // First run: offer the trial once, right after the plan is built.
-      if (!ref.read(settingsProvider).isPro) context.push('/paywall?from=onboarding');
+      if (!ref.read(isProProvider)) context.push('/paywall?from=onboarding');
     }
   }
 
