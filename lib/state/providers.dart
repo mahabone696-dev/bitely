@@ -6,6 +6,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/database.dart';
+import '../data/profile_vault.dart';
+import '../data/secrets.dart';
 import '../data/models.dart';
 import '../data/settings.dart';
 import '../services/auth.dart';
@@ -22,42 +24,134 @@ import '../services/scan_gate.dart';
 final databaseProvider = Provider<AppDatabase>((ref) => throw UnimplementedError('databaseProvider not overridden'));
 final prefsProvider = Provider<SharedPreferences>((ref) => throw UnimplementedError('prefsProvider not overridden'));
 
+/// Where API keys are kept. main() overrides this with the platform keystore; tests get an in-memory store.
+final secretStoreProvider = Provider<SecretStore>((ref) => MemorySecretStore());
+
+/// Secrets read from [secretStoreProvider] before the first frame (the store is async, settings are read sync).
+final initialSecretsProvider = Provider<Map<String, String>>((ref) => const {});
+
 class SettingsController extends Notifier<UserSettings> {
   @override
-  UserSettings build() => UserSettings.load(ref.watch(prefsProvider));
-
-  Future<void> update(UserSettings Function(UserSettings) transform) async {
-    final next = transform(state);
-    state = next;
-    await next.save(ref.read(prefsProvider));
+  UserSettings build() {
+    final p = ref.watch(prefsProvider);
+    final s = UserSettings.load(p);
+    // Keys still in SharedPreferences (older builds, or written by tests) win once and are moved to the secret store.
+    final legacy = {
+      for (final k in UserSettings.secretKeys)
+        if ((p.getString(k) ?? '').isNotEmpty) k: p.getString(k)!,
+    };
+    if (legacy.isNotEmpty) {
+      Future.microtask(() => _migrateSecrets(p, legacy));
+      return s;
+    }
+    final sec = ref.read(initialSecretsProvider);
+    return s.copyWith(aiApiKey: sec['aiApiKey'] ?? s.aiApiKey, aiImageApiKey: sec['aiImageApiKey'] ?? s.aiImageApiKey);
   }
 
-  Future<void> continueAsGuest() =>
-      update((s) => s.copyWith(isGuest: true, userId: -1, userName: 'Guest', userEmail: '', onboardingSeen: true));
-  Future<void> signOut() => update((s) => s.copyWith(isGuest: false, userId: -1, userName: '', userEmail: ''));
-  Future<void> startSession(UserAccount a) =>
-      update((s) => s.copyWith(userId: a.id, isGuest: false, userName: a.name, userEmail: a.email, onboardingSeen: true));
+  Future<void> _migrateSecrets(SharedPreferences p, Map<String, String> legacy) async {
+    final store = ref.read(secretStoreProvider);
+    try {
+      for (final e in legacy.entries) {
+        await store.write(e.key, e.value);
+      }
+      for (final k in legacy.keys) {
+        await p.remove(k);
+      }
+    } catch (_) {
+      // Keystore unavailable: keep them where they were rather than lose them.
+    }
+  }
+
+  Future<void> update(UserSettings Function(UserSettings) transform) async {
+    final prev = state;
+    final next = transform(state);
+    state = next;
+    await next.save(ref.read(prefsProvider), secrets: false);
+    final store = ref.read(secretStoreProvider);
+    if (next.aiApiKey != prev.aiApiKey) await store.write('aiApiKey', next.aiApiKey.trim());
+    if (next.aiImageApiKey != prev.aiImageApiKey) await store.write('aiImageApiKey', next.aiImageApiKey.trim());
+  }
+
+  /// Switches whose data and profile are live. Data rows are scoped by owner in the database; the profile keys in
+  /// SharedPreferences are swapped through the [ProfileVault]. With [claim], the current owner's data and profile are
+  /// handed to [newOwner] instead (a guest who creates an account keeps what they logged).
+  Future<void> _switchTo(int newOwner, UserSettings Function(UserSettings) session, {bool claim = false}) async {
+    final p = ref.read(prefsProvider);
+    final vault = ProfileVault(p);
+    final old = state.owner;
+    if (claim && old != newOwner) {
+      await ref.read(databaseProvider).reassignOwner(old, newOwner);
+      await vault.forget(old);
+    } else {
+      await vault.switchOwner(old, newOwner);
+    }
+    // Re-read the (possibly swapped) profile; device settings and the in-memory API keys carry over.
+    final fresh = UserSettings.load(p).copyWith(aiApiKey: state.aiApiKey, aiImageApiKey: state.aiImageApiKey);
+    await update((_) => session(fresh));
+  }
+
+  Future<void> continueAsGuest() => _switchTo(AppDatabase.guestOwner,
+      (s) => s.copyWith(isGuest: true, userId: -1, userName: 'Guest', userEmail: '', onboardingSeen: true));
+
+  Future<void> signOut() =>
+      _switchTo(AppDatabase.noOwner, (s) => s.copyWith(isGuest: false, userId: -1, userName: '', userEmail: ''));
+
+  Future<void> startSession(UserAccount a) async {
+    // A guest creating a brand-new account brings their log along. Signing in to an existing account does not merge.
+    final claim = state.isGuest &&
+        !ProfileVault(ref.read(prefsProvider)).hasProfile(a.id) &&
+        !await ref.read(databaseProvider).hasData(a.id);
+    await _switchTo(a.id,
+        (s) => s.copyWith(userId: a.id, isGuest: false, userName: a.name, userEmail: a.email, onboardingSeen: true),
+        claim: claim);
+  }
+
+  /// Deletes the signed-in account, its data and profile from this device, then signs out.
+  Future<void> deleteAccount() async {
+    final id = state.userId;
+    if (id < 0) return;
+    final db = ref.read(databaseProvider);
+    await db.deleteOwnerData(id);
+    await UserRepository(db).delete(id);
+    await signOut();
+    await ProfileVault(ref.read(prefsProvider)).forget(id);
+  }
 }
 
 final settingsProvider = NotifierProvider<SettingsController, UserSettings>(SettingsController.new);
-final isProProvider = Provider<bool>((ref) => ref.watch(settingsProvider.select((s) => s.isPro)));
+
+/// Pro right now. Store builds also check that the store confirmed the subscription recently (see billing.dart).
+final isProProvider = Provider<bool>(
+    (ref) => ref.watch(settingsProvider.select((s) => s.proActiveAt(DateTime.now().millisecondsSinceEpoch))));
+
+/// Whose rows the repositories read and write (account id, guest, or nobody). Changing it rebuilds every repository
+/// and live query below, so the whole app switches person at once.
+final ownerProvider = Provider<int>((ref) => ref.watch(settingsProvider.select((s) => s.owner)));
 
 // Repositories
-final foodRepoProvider = Provider((ref) => FoodRepository(ref.watch(databaseProvider)));
-final fastRepoProvider = Provider((ref) => FastRepository(ref.watch(databaseProvider)));
-final waterRepoProvider = Provider((ref) => WaterRepository(ref.watch(databaseProvider)));
-final weightRepoProvider = Provider((ref) => WeightRepository(ref.watch(databaseProvider)));
-final recipeRepoProvider = Provider((ref) => RecipeRepository(ref.watch(databaseProvider)));
-final planRepoProvider = Provider((ref) => MealPlanRepository(ref.watch(databaseProvider)));
+final foodRepoProvider = Provider((ref) => FoodRepository(ref.watch(databaseProvider), owner: ref.watch(ownerProvider)));
+final fastRepoProvider = Provider((ref) => FastRepository(ref.watch(databaseProvider), owner: ref.watch(ownerProvider)));
+final waterRepoProvider = Provider((ref) => WaterRepository(ref.watch(databaseProvider), owner: ref.watch(ownerProvider)));
+final weightRepoProvider = Provider((ref) => WeightRepository(ref.watch(databaseProvider), owner: ref.watch(ownerProvider)));
+final recipeRepoProvider = Provider((ref) => RecipeRepository(ref.watch(databaseProvider), owner: ref.watch(ownerProvider)));
+final planRepoProvider = Provider((ref) => MealPlanRepository(ref.watch(databaseProvider), owner: ref.watch(ownerProvider)));
 final userRepoProvider = Provider((ref) => UserRepository(ref.watch(databaseProvider)));
 
 // Services
 final authProvider = Provider((ref) =>
     AuthService(ref.watch(userRepoProvider), (a) => ref.read(settingsProvider.notifier).startSession(a)));
 
-/// Swap MockBillingService for a real in_app_purchase implementation here (see services/billing.dart).
-final billingProvider = Provider<BillingService>((ref) => MockBillingService(
-    () => ref.read(settingsProvider), (t) => ref.read(settingsProvider.notifier).update(t)));
+/// Store builds (release, or `--dart-define=BITELY_BILLING=store`) use Google Play / App Store billing; debug builds and
+/// tests use the local simulator.
+final billingProvider = Provider<BillingService>((ref) {
+  UserSettings read() => ref.read(settingsProvider);
+  Future<void> update(UserSettings Function(UserSettings) t) => ref.read(settingsProvider.notifier).update(t);
+  if (!useStoreBilling) return MockBillingService(read, update);
+  final store = StoreBillingService(read, update);
+  ref.onDispose(store.dispose);
+  store.start();
+  return store;
+});
 
 final mockEstimatorProvider = Provider((ref) => MockFoodEstimator());
 
@@ -105,7 +199,10 @@ final companionStoreProvider = Provider((ref) => CompanionStore(ref.watch(prefsP
 
 class CompanionController extends Notifier<Companion?> {
   @override
-  Companion? build() => ref.watch(companionStoreProvider).load();
+  Companion? build() {
+    ref.watch(ownerProvider); // reload when another person signs in (their companion was swapped in by ProfileVault)
+    return ref.watch(companionStoreProvider).load();
+  }
 
   Future<void> set(Companion? c) async {
     state = c;
@@ -137,7 +234,10 @@ final skillStoreProvider = Provider((ref) => SkillStore(ref.watch(prefsProvider)
 
 class SkillController extends Notifier<SkillState> {
   @override
-  SkillState build() => ref.watch(skillStoreProvider).load();
+  SkillState build() {
+    ref.watch(ownerProvider); // per-person skill data, see ProfileVault
+    return ref.watch(skillStoreProvider).load();
+  }
 
   Future<void> update(SkillState Function(SkillState) t) async {
     state = t(state);

@@ -39,7 +39,7 @@ Future<void> _loadFonts() async {
 }
 
 Future<void> _seed(AppDatabase db, int today) async {
-  final food = FoodRepository(db);
+  final food = FoodRepository(db, owner: 1);
   final now = DateTime.now().millisecondsSinceEpoch;
   FoodEntry e(String n, String s, int k, double p, double c, double f, MealType m, int d, EntrySource src) => FoodEntry(
       name: n, servingDescription: s, calories: k, proteinG: p, carbsG: c, fatG: f, mealType: m, epochDay: d, createdAtMillis: now, source: src);
@@ -51,18 +51,18 @@ Future<void> _seed(AppDatabase db, int today) async {
       e(const ['Salmon quinoa bowl', 'Chicken stir-fry', 'Turkey wrap', 'Lentil curry', 'Beef burrito'][i % 5], '1 plate', 1160 + (i * 97) % 300,
           90 + (i * 7) % 40, 130, 42, MealType.dinner, today - i, EntrySource.manual),
   ]);
-  final water = WaterRepository(db);
+  final water = WaterRepository(db, owner: 1);
   for (var i = 0; i < 5; i++) {
     await water.insert(WaterLog(epochDay: today, amountMl: 250, createdAtMillis: now));
   }
-  final weight = WeightRepository(db);
+  final weight = WeightRepository(db, owner: 1);
   for (var i = 0; i < 6; i++) {
     await weight.insert(WeightEntry(epochDay: today - 25 + i * 5, weightKg: 68 - i * 0.4, createdAtMillis: now));
   }
-  await FastRepository(db).insert(FastSession(
+  await FastRepository(db, owner: 1).insert(FastSession(
       startMillis: now - 20 * 3600000, endMillis: now - 4 * 3600000, targetHours: 16, presetLabel: '16:8'));
-  await FastRepository(db).insert(FastSession(startMillis: now - 9 * 3600000, targetHours: 16, presetLabel: '16:8'));
-  final recipes = RecipeRepository(db);
+  await FastRepository(db, owner: 1).insert(FastSession(startMillis: now - 9 * 3600000, targetHours: 16, presetLabel: '16:8'));
+  final recipes = RecipeRepository(db, owner: 1);
   await recipes.save(Recipe(name: 'Chicken burrito bowl', servings: 4, createdAtMillis: now), const [
     RecipeIngredient(name: 'Chicken breast', quantity: '500 g', calories: 825, proteinG: 155, carbsG: 0, fatG: 18),
     RecipeIngredient(name: 'Brown rice', quantity: '300 g dry', calories: 1080, proteinG: 23, carbsG: 228, fatG: 8),
@@ -72,7 +72,7 @@ Future<void> _seed(AppDatabase db, int today) async {
     RecipeIngredient(name: 'Rolled oats', quantity: '100 g', calories: 380, proteinG: 13, carbsG: 66, fatG: 7),
     RecipeIngredient(name: 'Milk', quantity: '300 ml', calories: 190, proteinG: 10, carbsG: 15, fatG: 10),
   ]);
-  await MealPlanRepository(db).insert(MealPlanItem(
+  await MealPlanRepository(db, owner: 1).insert(MealPlanItem(
       epochDay: today, mealType: MealType.dinner, name: 'Chicken burrito bowl', servingDescription: '1 serving',
       calories: 561, proteinG: 50, carbsG: 72, fatG: 7, createdAtMillis: now));
 }
@@ -143,11 +143,11 @@ void main() {
       if (seed) await _seed(db, todayEpochDay());
       if (celebrate) {
         final now = DateTime.now().millisecondsSinceEpoch;
-        await FoodRepository(db).add(FoodEntry(
+        await FoodRepository(db, owner: 1).add(FoodEntry(
             name: 'Apple & peanut butter', servingDescription: '1 apple, 1 tbsp', calories: 200, proteinG: 5, carbsG: 22, fatG: 8,
             mealType: MealType.snack, epochDay: todayEpochDay(), createdAtMillis: now, source: EntrySource.manual));
         for (var i = 0; i < 5; i++) {
-          await WaterRepository(db).insert(WaterLog(epochDay: todayEpochDay(), amountMl: 250, createdAtMillis: now));
+          await WaterRepository(db, owner: 1).insert(WaterLog(epochDay: todayEpochDay(), amountMl: 250, createdAtMillis: now));
         }
       }
       prefs = await SharedPreferences.getInstance();
@@ -155,7 +155,7 @@ void main() {
       if (companion != null) await CompanionStore(prefs).save(companion);
       if (skills != null) await SkillStore(prefs).save(skills);
       for (final e in extra) {
-        await FoodRepository(db).add(e);
+        await FoodRepository(db, owner: 1).add(e);
       }
     });
     await t.pumpWidget(ProviderScope(

@@ -128,6 +128,8 @@ class RecipeImporter {
   RecipeImporter([http.Client? client]) : _client = client ?? http.Client();
   final http.Client _client;
 
+  static const maxPageBytes = 4 * 1024 * 1024;
+
   Future<ImportedRecipe> import(String rawUrl) async {
     var url = rawUrl.trim();
     if (!url.startsWith('http://') && !url.startsWith('https://')) url = 'https://$url';
@@ -148,7 +150,10 @@ class RecipeImporter {
       throw RecipeImportError.network(e.message);
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300) throw RecipeImportError.http(resp.statusCode);
-    final html = utf8.decode(resp.bodyBytes, allowMalformed: true);
+    // Recipe pages are well under 2 MB; scanning a huge download (a video, an archive) with the JSON-LD regex would
+    // stall the phone. Only the first [maxPageBytes] are parsed (JSON-LD sits in <head> or early in <body>).
+    final bytes = resp.bodyBytes.length > maxPageBytes ? resp.bodyBytes.sublist(0, maxPageBytes) : resp.bodyBytes;
+    final html = utf8.decode(bytes, allowMalformed: true);
     return RecipeJsonLd.parse(html, url) ?? (throw RecipeImportError.noRecipe());
   }
 }

@@ -28,9 +28,9 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
     try {
       final rows = await ref.read(foodRepoProvider).all();
       final n = await exportAndShare(rows);
-      setState(() => exportMessage = 'Exported $n entries');
+      if (mounted) setState(() => exportMessage = 'Exported $n entries');
     } catch (e) {
-      setState(() => exportMessage = 'Export failed: $e');
+      if (mounted) setState(() => exportMessage = 'Export failed: $e');
     } finally {
       if (mounted) setState(() => exporting = false);
     }
@@ -41,9 +41,28 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
     if (mounted) context.go('/auth?mode=signin');
   }
 
+  Future<void> _deleteAccount() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete account?'),
+        content: const Text('Your account, food log, weigh-ins, fasts, water, recipes, meal plan and goals are removed from this '
+            'phone. This cannot be undone. An active subscription is not cancelled; manage it in your store settings.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(settingsProvider.notifier).deleteAccount();
+    if (mounted) context.go('/auth?mode=signup');
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(settingsProvider);
+    final isPro = ref.watch(isProProvider);
     final ctl = ref.read(settingsProvider.notifier);
     return Scaffold(
       body: PageList(gap: 16, padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
@@ -67,7 +86,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
                     Flexible(
                         child: Text(s.isGuest ? 'Guest' : (s.userName.isEmpty ? 'KCALORA user' : s.userName),
                             style: context.tt.titleMedium, overflow: TextOverflow.ellipsis)),
-                    if (s.isPro) ...[const SizedBox(width: 8), const ProBadge(locked: false)],
+                    if (isPro) ...[const SizedBox(width: 8), const ProBadge(locked: false)],
                   ]),
                   Text(s.isGuest ? 'Not signed in · data stays on this device' : s.userEmail,
                       style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
@@ -81,20 +100,34 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
                   ? GradientButton('Create an account', onPressed: () => context.push('/auth?mode=signup'))
                   : SecondaryButton('Sign out', onPressed: _signOut),
             ),
+            if (!s.isGuest && s.userId >= 0)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _deleteAccount,
+                  style: TextButton.styleFrom(foregroundColor: C.danger),
+                  child: const Text('Delete account'),
+                ),
+              ),
           ]),
         ),
         // ---- Subscription
-        if (s.isPro)
+        if (ref.watch(isProProvider))
           BitelyCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _CardTitle(Icons.workspace_premium_rounded, C.proGoldDeep, 'KCALORA Pro', _proStatus(s)),
               const SizedBox(height: 12),
-              Text('Test build: this unlock is simulated locally. Real subscriptions will be managed by Google Play / the App Store.',
+              Text(
+                  ref.read(billingProvider).isSimulated
+                      ? 'Test build: this unlock is simulated locally. Real subscriptions will be managed by Google Play / the App Store.'
+                      : 'Manage or cancel your subscription in Google Play / App Store settings.',
                   style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
-              const SizedBox(height: 12),
-              SizedBox(
-                  width: double.infinity,
-                  child: SecondaryButton('End simulated subscription', onPressed: () => ref.read(billingProvider).cancel())),
+              if (ref.read(billingProvider).isSimulated) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                    width: double.infinity,
+                    child: SecondaryButton('End simulated subscription', onPressed: () => ref.read(billingProvider).cancel())),
+              ],
             ]),
           )
         else
@@ -124,10 +157,10 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
                   onPressed: () => context.push('/goals?edit=true')),
             ),
             const SizedBox(height: 14),
-            if (s.isPro) ...[
+            if (isPro) ...[
               Text('Fine-tune by hand', style: context.tt.titleSmall),
               const SizedBox(height: 10),
-              _IntField('Calories', s.calorieGoal, 'kcal', (v) => ctl.update((x) => x.copyWith(calorieGoal: v))),
+              _IntField('Calories', s.calorieGoal, 'kcal', (v) => ctl.update((x) => x.copyWith(calorieGoal: v)), null, 800, 10000),
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: _IntField('Protein', s.proteinGoalG, 'g', (v) => ctl.update((x) => x.copyWith(proteinGoalG: v)), C.protein)),
@@ -142,7 +175,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
         ),
         // ---- Data
         BitelyCard(
-          onTap: exporting ? null : () => s.isPro ? _export() : openPaywall(context, 'export'),
+          onTap: exporting ? null : () => isPro ? _export() : openPaywall(context, 'export'),
           child: Row(children: [
             const TintedIcon(Icons.ios_share_rounded, C.weight),
             const SizedBox(width: 12),
@@ -153,7 +186,7 @@ class _SettingsState extends ConsumerState<SettingsScreen> {
                     style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
               ]),
             ),
-            if (!s.isPro) const ProBadge(),
+            if (!isPro) const ProBadge(),
           ]),
         ),
         // ---- AI
@@ -385,9 +418,12 @@ class _TextSettingState extends State<_TextSetting> {
 }
 
 class _IntField extends StatefulWidget {
-  const _IntField(this.label, this.value, this.suffix, this.onChanged, [this.accent]);
+  const _IntField(this.label, this.value, this.suffix, this.onChanged, [this.accent, this.min = 0, this.max = 1000]);
   final String label, suffix;
   final int value;
+  /// Only values in [min, max] are saved. While typing "1800" the field passes through 1, 18 and 180; those (and an
+  /// empty field) are never written, so a half-typed or cleared field can't set a 0 kcal goal.
+  final int min, max;
   final ValueChanged<int> onChanged;
   final Color? accent;
   @override
@@ -400,7 +436,8 @@ class _IntFieldState extends State<_IntField> {
   void didUpdateWidget(_IntField old) {
     super.didUpdateWidget(old);
     final cur = int.tryParse(c.text) ?? 0;
-    if (cur != widget.value) c.text = widget.value == 0 ? '' : '${widget.value}';
+    // Only follow changes made elsewhere (e.g. the goal wizard); never overwrite what the user is mid-way typing.
+    if (old.value != widget.value && cur != widget.value) c.text = widget.value == 0 ? '' : '${widget.value}';
   }
 
   @override
@@ -416,6 +453,9 @@ class _IntFieldState extends State<_IntField> {
         suffix: widget.suffix,
         accent: widget.accent,
         digitsOnly: true,
-        onChanged: (v) => widget.onChanged(int.tryParse(v.length > 5 ? v.substring(0, 5) : v) ?? 0),
+        onChanged: (v) {
+          final n = int.tryParse(v.length > 5 ? v.substring(0, 5) : v);
+          if (n != null && n >= widget.min && n <= widget.max) widget.onChanged(n);
+        },
       );
 }

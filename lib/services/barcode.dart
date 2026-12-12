@@ -39,12 +39,20 @@ class BarcodeLookup {
     if ((o['status'] as num?)?.toInt() != 1) throw BarcodeException('Product not found — enter it manually');
     final p = o['product'] as Map<String, dynamic>;
     final n = (p['nutriments'] as Map?)?.cast<String, dynamic>() ?? {};
-    final hasServing = n.containsKey('energy-kcal_serving');
+    bool has(String k) => n[k] != null && '${n[k]}'.trim().isNotEmpty;
+    final hasServing = has('energy-kcal_serving') || has('energy_serving');
     final suffix = hasServing ? '_serving' : '_100g';
     double d(String k) {
       final v = n['$k$suffix'];
-      return v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+      final x = v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+      return x.isFinite && x > 0 ? x : 0;
     }
+
+    // Many products (EU labels especially) only publish energy in kJ ("energy_100g"). 1 kcal = 4.184 kJ.
+    var kcal = d('energy-kcal');
+    if (kcal == 0) kcal = d('energy') / 4.184;
+    // Still nothing: estimate from macros (4/4/9) rather than silently logging 0 kcal.
+    if (kcal == 0) kcal = d('proteins') * 4 + d('carbohydrates') * 4 + d('fat') * 9;
 
     final brand = ((p['brands'] as String?) ?? '').split(',').first.trim();
     final rawName = ((p['product_name'] as String?) ?? '').trim();
@@ -53,7 +61,7 @@ class BarcodeLookup {
       code,
       brand.isNotEmpty && !name.toLowerCase().contains(brand.toLowerCase()) ? '$brand $name' : name,
       hasServing ? ((p['serving_size'] as String?) ?? '1 serving') : '100 g',
-      d('energy-kcal').round(),
+      kcal.round(),
       _r1(d('proteins')),
       _r1(d('carbohydrates')),
       _r1(d('fat')),

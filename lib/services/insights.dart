@@ -51,7 +51,11 @@ class InsightsData {
     required List<FastSession> fasts,
     required List<DayWater> water,
     int? nowMillis,
+    /// Per-day calorie target after the active companion skill (Goal Profiles, Recovery, Trailblazer); defaults to
+    /// the plain goal. Keeps "days on target" consistent with Today and the streak.
+    int Function(int day)? goalFor,
   }) {
+    final goal = goalFor ?? (_) => settings.calorieGoal;
     final days = [for (var i = range - 1; i >= 0; i--) today - i];
     final by = {for (final t in totals) t.epochDay: t};
     final cals = [for (final d in days) by[d]?.calories ?? 0];
@@ -66,7 +70,7 @@ class InsightsData {
       calories: cals,
       avgCalories: logged.isEmpty ? 0 : avg(logged.map((t) => t.calories.toDouble())).round(),
       loggedDays: logged.length,
-      daysOnTarget: logged.where((t) => onTarget(t.calories, settings.calorieGoal)).length,
+      daysOnTarget: logged.where((t) => onTarget(t.calories, goal(t.epochDay))).length,
       streak: computeStreak({for (final t in totals) t.epochDay: t.calories}, settings.calorieGoal, today),
       avgProtein: avg(logged.map((t) => t.proteinG)),
       avgCarbs: avg(logged.map((t) => t.carbsG)),

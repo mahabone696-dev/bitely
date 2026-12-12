@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../data/database.dart';
 import '../data/models.dart';
 import '../services/billing.dart';
+import '../services/portion.dart' show EntryLimits;
 import '../services/recipe_import.dart';
 import '../state/providers.dart';
 import '../widgets/common.dart';
@@ -120,7 +121,7 @@ class _RecipeCard extends StatelessWidget {
           height: 56,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: C.recipe.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(16)),
-          child: Text(r.recipe.name.characters.first.toUpperCase(), style: context.tt.headlineSmall?.copyWith(color: C.recipe)),
+          child: Text(r.recipe.name.isEmpty ? '?' : r.recipe.name.characters.first.toUpperCase(), style: context.tt.headlineSmall?.copyWith(color: C.recipe)),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -168,13 +169,13 @@ class _RecipeDetailState extends ConsumerState<RecipeDetailScreen> {
           createdAtMillis: DateTime.now().millisecondsSinceEpoch,
           source: EntrySource.recipe,
         ));
-    setState(() => message = "Logged to today's ${meal.label.toLowerCase()}");
+    if (mounted) setState(() => message = "Logged to today's ${meal.label.toLowerCase()}");
   }
 
   Future<void> addToPlan(RecipeWithIngredients r) async {
     final day = todayEpochDay() + planDay;
     await ref.read(planRepoProvider).insert(planItemFrom(r, day, meal));
-    setState(() => message = 'Added to plan for ${formatEpochDay(day, 'EEEE')} ${meal.label.toLowerCase()}');
+    if (mounted) setState(() => message = 'Added to plan for ${formatEpochDay(day, 'EEEE')} ${meal.label.toLowerCase()}');
   }
 
   Future<void> delete(RecipeWithIngredients r) async {
@@ -400,33 +401,49 @@ class _RecipeEditorState extends ConsumerState<RecipeEditorScreen> {
 
   int get servingsInt => (int.tryParse(servings.text) ?? 1).clamp(1, 999);
 
+  bool saving = false;
+
   Future<void> save() async {
+    if (saving) return; // a double tap must not create the recipe twice (or slip past the free limit)
     final lines = items.where((d) => d.name.text.trim().isNotEmpty).toList();
     if (name.text.trim().isEmpty) return setState(() => error = 'Give your recipe a name');
     if (lines.isEmpty) return setState(() => error = 'Add at least one ingredient');
-    final repo = ref.read(recipeRepoProvider);
-    if (isNew && !ref.read(isProProvider) && await repo.count() >= ProLimits.freeRecipes) {
-      if (mounted) openPaywall(context, 'recipes');
-      return;
+    if (lines.any((d) => d.kcalV > EntryLimits.maxCalories * 10)) {
+      return setState(() => error = 'One ingredient has over ${EntryLimits.maxCalories * 10} kcal. Check for an extra zero.');
     }
-    final id = await repo.save(
-      Recipe(
-          id: widget.id,
-          name: name.text.trim(),
-          servings: servingsInt,
-          sourceUrl: sourceUrl,
-          notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
-          createdAtMillis: createdAt),
-      [
-        for (final d in lines)
-          RecipeIngredient(name: d.name.text.trim(), quantity: d.qty.text.trim(), calories: d.kcalV, proteinG: d.pV, carbsG: d.cV, fatG: d.fV),
-      ],
-    );
-    if (!mounted) return;
-    if (isNew) {
-      context.pushReplacement('/more/recipes/$id');
-    } else {
-      context.pop();
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      final repo = ref.read(recipeRepoProvider);
+      if (isNew && !ref.read(isProProvider) && await repo.count() >= ProLimits.freeRecipes) {
+        if (mounted) openPaywall(context, 'recipes');
+        return;
+      }
+      final id = await repo.save(
+        Recipe(
+            id: widget.id,
+            name: name.text.trim(),
+            servings: servingsInt,
+            sourceUrl: sourceUrl,
+            notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+            createdAtMillis: createdAt),
+        [
+          for (final d in lines)
+            RecipeIngredient(name: d.name.text.trim(), quantity: d.qty.text.trim(), calories: d.kcalV, proteinG: d.pV, carbsG: d.cV, fatG: d.fV),
+        ],
+      );
+      if (!mounted) return;
+      if (isNew) {
+        context.pushReplacement('/more/recipes/$id');
+      } else {
+        context.pop();
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = e is StateError ? e.message : 'Could not save the recipe: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -569,6 +586,7 @@ class _RecipeImportState extends ConsumerState<RecipeImportScreen> {
   }
 
   Future<void> run() async {
+    if (busy) return;
     FocusScope.of(context).unfocus();
     final repo = ref.read(recipeRepoProvider);
     if (!ref.read(isProProvider) && await repo.count() >= ProLimits.freeRecipes) {
@@ -584,9 +602,9 @@ class _RecipeImportState extends ConsumerState<RecipeImportScreen> {
       final id = await saveImported(repo, r);
       if (mounted) context.pushReplacement('/more/recipes/$id');
     } on RecipeImportError catch (e) {
-      setState(() => error = e.message);
+      if (mounted) setState(() => error = e.message);
     } catch (e) {
-      setState(() => error = 'Import failed: $e. You can add the recipe manually.');
+      if (mounted) setState(() => error = 'Import failed: $e. You can add the recipe manually.');
     } finally {
       if (mounted) setState(() => busy = false);
     }

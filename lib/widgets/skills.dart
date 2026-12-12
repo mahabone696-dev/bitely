@@ -1134,9 +1134,9 @@ class MoonlightFastingPanel extends ConsumerWidget {
         showSnack(context, 'End the current fast first.');
         return;
       }
-      await ref.read(fastRepoProvider).insert(
+      final id = await ref.read(fastRepoProvider).startIfIdle(
           FastSession(startMillis: DateTime.now().millisecondsSinceEpoch, targetHours: h, presetLabel: windowLabel(h)));
-      if (context.mounted) showSnack(context, 'Moonlight fast ${windowLabel(h)} started');
+      if (context.mounted) showSnack(context, id == null ? 'End the current fast first.' : 'Moonlight fast ${windowLabel(h)} started');
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

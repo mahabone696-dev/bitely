@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 
 import 'ai_http.dart';
+import 'portion.dart' show EntryLimits;
 
 class FoodEstimate {
   final String dishName, portion;
@@ -166,20 +167,26 @@ If the image does not contain food, return {"dish_name":"Not food","portion":"",
 
   static FoodEstimate parse(String raw) {
     final o = jsonDecode(extractJson(raw)) as Map<String, dynamic>;
+    // Models sometimes answer "350 kcal", "12.5g", "NaN" or absurd numbers. Take the first number in a string, treat
+    // anything non-finite as 0 (NaN.round() would throw), and clamp to the same per-entry limits as manual entry.
     double num_(String k) {
       final v = o[k];
-      if (v is num) return v.toDouble();
-      if (v is String) return double.tryParse(v) ?? 0;
-      return 0;
+      double? d;
+      if (v is num) d = v.toDouble();
+      if (v is String) {
+        final m = RegExp(r'-?\d+(?:[.,]\d+)?').firstMatch(v);
+        d = m == null ? null : double.tryParse(m.group(0)!.replaceAll(',', '.'));
+      }
+      return d == null || !d.isFinite ? 0 : d;
     }
 
-    double nn(double x) => x < 0 ? 0 : x;
+    double nn(double x, [double max = EntryLimits.maxMacroG]) => x < 0 ? 0 : (x > max ? max : (x * 10).round() / 10.0);
     final name = (o['dish_name'] as String?)?.trim();
     final notes = (o['notes'] as String?)?.trim();
     return FoodEstimate(
       dishName: (name == null || name.isEmpty) ? 'Unknown dish' : name,
       portion: (o['portion'] as String?) ?? '',
-      calories: nn(num_('calories')).round(),
+      calories: nn(num_('calories'), EntryLimits.maxCalories.toDouble()).round(),
       proteinG: nn(num_('protein_g')),
       carbsG: nn(num_('carbs_g')),
       fatG: nn(num_('fat_g')),

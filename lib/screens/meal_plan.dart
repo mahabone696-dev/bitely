@@ -25,12 +25,35 @@ class _MealPlanState extends ConsumerState<MealPlanScreen> {
 
   int get day => start + selected;
 
-  Future<void> apply() async {
+  Future<void> apply(int day) async {
     final list = await ref.read(planRepoProvider).forDay(day);
+    if (!mounted) return;
     if (list.isEmpty) return setState(() => message = 'Nothing planned for this day yet');
+    // Tapping the button twice must not double the day's calories: plan items already in the log are skipped.
+    final logged = await ref.read(foodRepoProvider).forDay(day);
+    // Counted, not a set: a plan with two identical bananas still logs both the first time.
+    final already = <(String, MealType, int), int>{};
+    for (final e in logged.where((e) => e.source == EntrySource.mealPlan)) {
+      final k = (e.name, e.mealType, e.calories);
+      already[k] = (already[k] ?? 0) + 1;
+    }
+    final fresh = <MealPlanItem>[];
+    for (final p in list) {
+      final k = (p.name, p.mealType, p.calories);
+      final n = already[k] ?? 0;
+      if (n > 0) {
+        already[k] = n - 1;
+      } else {
+        fresh.add(p);
+      }
+    }
+    if (fresh.isEmpty) {
+      if (mounted) setState(() => message = 'This day is already in your log');
+      return;
+    }
     final now = DateTime.now().millisecondsSinceEpoch;
     await ref.read(foodRepoProvider).addAll([
-      for (final (i, p) in list.indexed)
+      for (final (i, p) in fresh.indexed)
         FoodEntry(
             name: p.name,
             servingDescription: p.servingDescription,
@@ -43,7 +66,10 @@ class _MealPlanState extends ConsumerState<MealPlanScreen> {
             createdAtMillis: now + i,
             source: EntrySource.mealPlan),
     ]);
-    setState(() => message = 'Added ${list.length} item${list.length > 1 ? 's' : ''} to your log');
+    if (!mounted) return;
+    final skipped = list.length - fresh.length;
+    setState(() => message = 'Added ${fresh.length} item${fresh.length > 1 ? 's' : ''} to your log'
+        '${skipped > 0 ? ' ($skipped already logged)' : ''}');
   }
 
   @override
@@ -103,7 +129,7 @@ class _MealPlanState extends ConsumerState<MealPlanScreen> {
               container: context.cs.primaryContainer,
               content: context.cs.onPrimaryContainer,
               accent: context.cs.primary),
-        GradientButton('Add this day to my food log', onPressed: dayItems.isEmpty ? null : apply),
+        GradientButton('Add this day to my food log', onPressed: dayItems.isEmpty ? null : () => apply(start + sel)),
       ]),
     );
   }

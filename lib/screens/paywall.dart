@@ -44,9 +44,28 @@ class _PaywallState extends ConsumerState<PaywallScreen> {
   PurchaseResult? result;
   String? restoreMessage;
 
+  @override
+  void initState() {
+    super.initState();
+    // Store builds: swap the placeholder prices for the store's localised ones.
+    billing.loadPlans().then((_) {
+      if (!mounted) return;
+      setState(() => selected = billing.plans.firstWhere((p) => p.id == selected.id, orElse: () => billing.plans.first));
+    });
+  }
+
   Future<void> _buy() async {
-    setState(() => busy = true);
-    final r = await billing.purchase(selected);
+    if (busy) return;
+    setState(() {
+      busy = true;
+      result = null;
+    });
+    PurchaseResult r;
+    try {
+      r = await billing.purchase(selected);
+    } catch (e) {
+      r = PurchaseError('The purchase failed: $e');
+    }
     if (mounted) {
       setState(() {
         busy = false;
@@ -56,7 +75,13 @@ class _PaywallState extends ConsumerState<PaywallScreen> {
   }
 
   Future<void> _restore() async {
-    final ok = await billing.restore();
+    setState(() => restoreMessage = 'Checking the store…');
+    bool ok;
+    try {
+      ok = await billing.restore();
+    } catch (_) {
+      ok = false;
+    }
     if (mounted) setState(() => restoreMessage = ok ? 'Pro is active on this device.' : 'No previous purchase found on this device.');
   }
 
@@ -93,7 +118,7 @@ class _PaywallState extends ConsumerState<PaywallScreen> {
                 ]),
               ),
               if (isPro || r is PurchaseSuccess)
-                Expanded(child: _ProActive(trial: r is PurchaseSuccess ? r : null, onClose: _close))
+                Expanded(child: _ProActive(trial: r is PurchaseSuccess ? r : null, onClose: _close, simulated: billing.isSimulated))
               else ...[
                 Expanded(
                   child: ListView(padding: const EdgeInsets.symmetric(horizontal: 22), children: [
@@ -135,7 +160,10 @@ class _PaywallState extends ConsumerState<PaywallScreen> {
                     Text('Then ${selected.price}/${selected.period}. Cancel anytime.',
                         style: context.tt.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.75))),
                     const SizedBox(height: 6),
-                    Text('Test build: purchases are simulated on this device — no payment is taken.',
+                    Text(
+                        billing.isSimulated
+                            ? 'Test build: purchases are simulated on this device — no payment is taken.'
+                            : 'Payment is charged to your store account when the trial ends. Manage or cancel in your store settings.',
                         textAlign: TextAlign.center,
                         style: context.tt.labelSmall?.copyWith(color: Colors.white.withValues(alpha: 0.45))),
                   ]),
@@ -266,13 +294,14 @@ class _PlanCard extends StatelessWidget {
 }
 
 class _ProActive extends StatelessWidget {
-  const _ProActive({this.trial, required this.onClose});
+  const _ProActive({this.trial, required this.onClose, this.simulated = true});
   final PurchaseSuccess? trial;
   final VoidCallback onClose;
+  final bool simulated;
   @override
   Widget build(BuildContext context) {
     final t = trial;
-    final sub = t == null
+    final sub = t == null || t.trialEndsMillis == 0
         ? 'All Pro features are unlocked.'
         : '${t.plan.title} plan · free trial until ${DateFormat('d MMM yyyy').format(DateTime.fromMillisecondsSinceEpoch(t.trialEndsMillis))}';
     return ListView(padding: const EdgeInsets.all(24), children: [
@@ -287,8 +316,9 @@ class _ProActive extends StatelessWidget {
       const SizedBox(height: 16),
       _GoldButton('Continue', onClose),
       const SizedBox(height: 8),
-      Text('Simulated unlock — test build, no payment taken.',
-          textAlign: TextAlign.center, style: context.tt.labelSmall?.copyWith(color: Colors.white.withValues(alpha: 0.45))),
+      if (simulated)
+        Text('Simulated unlock — test build, no payment taken.',
+            textAlign: TextAlign.center, style: context.tt.labelSmall?.copyWith(color: Colors.white.withValues(alpha: 0.45))),
     ]);
   }
 }

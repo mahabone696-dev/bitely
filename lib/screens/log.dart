@@ -13,6 +13,7 @@ import '../core/theme.dart';
 import '../data/models.dart';
 import '../services/barcode.dart';
 import '../services/food_ai.dart';
+import '../services/portion.dart';
 import '../state/providers.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
@@ -22,13 +23,16 @@ import '../services/skills.dart';
 import '../widgets/glass.dart';
 import '../services/companion.dart';
 import '../widgets/companion.dart';
+import '../widgets/entry_actions.dart';
 
 enum LogMode { photo, manual, barcode }
 
 class LogScreen extends ConsumerStatefulWidget {
-  const LogScreen({super.key, required this.day, this.meal, this.picker});
+  const LogScreen({super.key, required this.day, this.meal, this.picker, this.editId});
   final int day;
   final MealType? meal;
+  /// Set to edit an existing log entry instead of adding a new one.
+  final int? editId;
   /// Injected in tests; defaults to the platform camera/gallery.
   final Future<Uint8List?> Function(ImageSource source)? picker;
   @override
@@ -50,12 +54,48 @@ class _LogState extends ConsumerState<LogScreen> {
   bool busy = false;
   String? error;
 
+  /// The entry being edited (edit mode), once loaded.
+  FoodEntry? editing;
+  bool get isEdit => widget.editId != null;
+
+  /// Portion scaling: the values the current draft was filled with (scan, barcode, recent food) at ×1, and the factor
+  /// applied on top. Typing into the numbers by hand drops the base so scaling never fights manual edits.
+  Nutrition? _base;
+  String _baseServing = '';
+  double portion = 1.0;
+  bool _programmatic = false;
+
   @override
   void initState() {
     super.initState();
-    for (final c in [name, calories, barcode]) {
+    for (final c in [name, calories, barcode, protein, carbs, fat]) {
       c.addListener(() => setState(() {}));
     }
+    for (final c in [calories, protein, carbs, fat]) {
+      c.addListener(() {
+        // A hand edit becomes the new ×1: the next portion tap scales what is on screen now.
+        if (!_programmatic && _base != null) {
+          _base = null;
+          portion = 1.0;
+        }
+      });
+    }
+    if (isEdit) _loadEdit();
+  }
+
+  Future<void> _loadEdit() async {
+    final e = await ref.read(foodRepoProvider).byId(widget.editId!);
+    if (!mounted) return;
+    if (e == null) {
+      setState(() => error = 'That entry no longer exists.');
+      return;
+    }
+    _fill(n: e.name, s: e.servingDescription, kcal: e.calories, pr: e.proteinG, cb: e.carbsG, ft: e.fatG);
+    setState(() {
+      editing = e;
+      meal = e.mealType;
+      mode = LogMode.manual;
+    });
   }
 
   @override
@@ -66,15 +106,41 @@ class _LogState extends ConsumerState<LogScreen> {
     super.dispose();
   }
 
-  bool get valid => name.text.trim().isNotEmpty && (int.tryParse(calories.text) ?? -1) >= 0;
+  String? get problem => entryProblem(name: name.text, kcalText: calories.text, macroTexts: [protein.text, carbs.text, fat.text]);
+  bool get valid => problem == null && (!isEdit || editing != null);
 
   void _fill({required String n, required String s, required int kcal, required double pr, required double cb, required double ft}) {
+    _programmatic = true;
     name.text = n;
     serving.text = s;
     calories.text = '$kcal';
     protein.text = fmtNum(pr);
     carbs.text = fmtNum(cb);
     fat.text = fmtNum(ft);
+    _programmatic = false;
+    _base = Nutrition(kcal, pr, cb, ft);
+    _baseServing = s;
+    portion = 1.0;
+  }
+
+  /// Applies a portion factor to the draft. Without a base yet, the numbers typed so far become the ×1 base.
+  void setPortion(double f) {
+    double d(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
+    final base = _base ?? Nutrition(int.tryParse(calories.text) ?? 0, d(protein), d(carbs), d(fat));
+    final baseServing = _base == null ? serving.text : _baseServing;
+    final v = base.scaled(f);
+    _programmatic = true;
+    calories.text = '${v.kcal}';
+    protein.text = fmtNum(v.proteinG);
+    carbs.text = fmtNum(v.carbsG);
+    fat.text = fmtNum(v.fatG);
+    serving.text = scaledServing(baseServing, f);
+    _programmatic = false;
+    setState(() {
+      _base = base;
+      _baseServing = baseServing;
+      portion = f;
+    });
   }
 
   Future<Uint8List?> _pick(ImageSource src) async {
@@ -94,16 +160,17 @@ class _LogState extends ConsumerState<LogScreen> {
     try {
       bytes = await _pick(src);
     } catch (e) {
-      setState(() => error = 'Could not open the ${src == ImageSource.camera ? 'camera' : 'gallery'}: $e');
+      if (mounted) setState(() => error = 'Could not open the ${src == ImageSource.camera ? 'camera' : 'gallery'}: $e');
       return;
     }
-    if (bytes == null) return;
+    if (bytes == null || !mounted) return;
     setState(() {
       busy = true;
       estimate = null;
     });
     try {
       final prepared = await ImagePrep.prepare(bytes);
+      if (!mounted) return;
       setState(() => photo = prepared);
       final r = await ref.read(estimatorProvider).estimate(prepared.jpeg, prepared.fingerprint);
       if (!mounted) return;
@@ -134,12 +201,13 @@ class _LogState extends ConsumerState<LogScreen> {
     });
     try {
       final r = await ref.read(barcodeProvider).lookup(barcode.text);
+      if (!mounted) return;
       _fill(n: r.name, s: r.serving, kcal: r.calories, pr: r.proteinG, cb: r.carbsG, ft: r.fatG);
       barcode.text = r.barcode;
     } on BarcodeException catch (e) {
-      setState(() => error = e.message);
+      if (mounted) setState(() => error = e.message);
     } catch (e) {
-      setState(() => error = 'Lookup failed — check your connection ($e)');
+      if (mounted) setState(() => error = 'Lookup failed. Check your connection and try again.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -165,34 +233,72 @@ class _LogState extends ConsumerState<LogScreen> {
   }
 
   Future<void> save() async {
-    if (!valid) {
-      setState(() => error = 'Add a name and calories');
+    final pb = problem;
+    if (pb != null) {
+      setState(() => error = pb);
       return;
     }
-    setState(() => busy = true);
-    final source = switch (mode) {
-      LogMode.photo => estimate == null ? EntrySource.manual : (estimate!.isMock ? EntrySource.photoMock : EntrySource.photoAi),
-      LogMode.barcode => EntrySource.barcode,
-      LogMode.manual => EntrySource.manual,
-    };
-    final thumb = mode == LogMode.photo ? await _saveThumb() : null;
+    setState(() {
+      busy = true;
+      error = null;
+    });
     double d(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
-    await ref.read(foodRepoProvider).add(FoodEntry(
-          name: name.text.trim(),
-          servingDescription: serving.text.trim(),
-          calories: int.parse(calories.text),
-          proteinG: d(protein),
-          carbsG: d(carbs),
-          fatG: d(fat),
-          mealType: meal,
-          epochDay: widget.day,
-          createdAtMillis: DateTime.now().millisecondsSinceEpoch,
-          source: source,
-          barcode: barcode.text.trim().isEmpty ? null : barcode.text.trim(),
-          photoPath: thumb,
-        ));
+    try {
+      final ed = editing;
+      if (ed != null) {
+        final ok = await ref.read(foodRepoProvider).update(ed.copyWith(
+              name: name.text.trim(),
+              servingDescription: serving.text.trim(),
+              calories: int.parse(calories.text.trim()),
+              proteinG: d(protein),
+              carbsG: d(carbs),
+              fatG: d(fat),
+              mealType: meal,
+            ));
+        if (!mounted) return;
+        if (!ok) {
+          setState(() => error = 'That entry no longer exists.');
+          return;
+        }
+        showSnack(context, 'Updated ${name.text.trim()}');
+        context.canPop() ? context.pop() : context.go('/today');
+        return;
+      }
+      final source = switch (mode) {
+        LogMode.photo => estimate == null ? EntrySource.manual : (estimate!.isMock ? EntrySource.photoMock : EntrySource.photoAi),
+        LogMode.barcode => EntrySource.barcode,
+        LogMode.manual => EntrySource.manual,
+      };
+      final thumb = mode == LogMode.photo ? await _saveThumb() : null;
+      await ref.read(foodRepoProvider).add(FoodEntry(
+            name: name.text.trim(),
+            servingDescription: serving.text.trim(),
+            calories: int.parse(calories.text.trim()),
+            proteinG: d(protein),
+            carbsG: d(carbs),
+            fatG: d(fat),
+            mealType: meal,
+            epochDay: widget.day,
+            createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+            source: source,
+            barcode: barcode.text.trim().isEmpty ? null : barcode.text.trim(),
+            photoPath: thumb,
+          ));
+      if (!mounted) return;
+      showCompanionSnack(context, ref, 'Saved to ${meal.label}', loggedLine(meal.label, ref.read(companionProvider)?.species ?? CompanionSpecies.sprig));
+      context.canPop() ? context.pop() : context.go('/today');
+    } catch (e) {
+      if (mounted) setState(() => error = 'Could not save: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> deleteEditing() async {
+    final ed = editing;
+    if (ed == null) return;
+    await deleteEntryWithUndo(context, ref, ed);
     if (!mounted) return;
-    showCompanionSnack(context, ref, 'Saved to ${meal.label}', loggedLine(meal.label, ref.read(companionProvider)?.species ?? CompanionSpecies.sprig));
     context.canPop() ? context.pop() : context.go('/today');
   }
 
@@ -202,12 +308,12 @@ class _LogState extends ConsumerState<LogScreen> {
     return Scaffold(
       body: PageList(gap: 16, padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         ScreenHeader(
-          eyebrow: 'Adding to ${friendlyDay(widget.day)}',
-          title: 'Add food',
+          eyebrow: isEdit ? 'Logged on ${friendlyDay(editing?.epochDay ?? widget.day)}' : 'Adding to ${friendlyDay(widget.day)}',
+          title: isEdit ? 'Edit food' : 'Add food',
           onBack: () => context.canPop() ? context.pop() : context.go('/today'),
         ),
-        if (nightCutoffPassed(ref, widget.day)) NightCutoffNotice(day: widget.day),
-        Row(children: [
+        if (!isEdit && nightCutoffPassed(ref, widget.day)) NightCutoffNotice(day: widget.day),
+        if (!isEdit) Row(children: [
           for (final (i, (label, icon)) in const [
             ('Scan', Icons.center_focus_strong_rounded),
             ('Manual', Icons.edit_note_rounded),
@@ -227,7 +333,7 @@ class _LogState extends ConsumerState<LogScreen> {
             ),
           ],
         ]),
-        switch (mode) {
+        if (!isEdit) switch (mode) {
           LogMode.photo => _photoSection(),
           LogMode.manual => ref.watch(activeSkillProvider) == CompanionSkill.quickLogDeck
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -252,7 +358,16 @@ class _LogState extends ConsumerState<LogScreen> {
               content: context.cs.onErrorContainer,
               accent: context.cs.error),
         _draftForm(),
-        GradientButton('Save to ${meal.label}${kcal != null ? ' · $kcal kcal' : ''}', onPressed: valid && !busy ? save : null),
+        if (problem != null && name.text.trim().isNotEmpty && calories.text.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(problem!, style: context.tt.bodySmall?.copyWith(color: C.danger)),
+          ),
+        GradientButton(
+            isEdit ? 'Save changes${kcal != null ? ' · $kcal kcal' : ''}' : 'Save to ${meal.label}${kcal != null ? ' · $kcal kcal' : ''}',
+            onPressed: valid && !busy ? save : null),
+        if (isEdit && editing != null)
+          SecondaryButton('Delete entry', icon: Icons.delete_outline_rounded, onPressed: busy ? null : deleteEditing),
       ]),
     );
   }
@@ -492,6 +607,19 @@ class _LogState extends ConsumerState<LogScreen> {
           BitelyTextField(controller: serving, label: 'Serving size'),
           const SizedBox(height: 12),
           BitelyTextField(controller: calories, label: 'Calories', digitsOnly: true, suffix: 'kcal'),
+          if (int.tryParse(calories.text) != null) ...[
+            const SizedBox(height: 12),
+            Row(children: [
+              Text('Portion', style: context.tt.labelLarge?.copyWith(color: context.cs.onSurfaceVariant)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final f in portionPresets)
+                    PillChip(portionLabel(f), selected: portion == f, onTap: () => setPortion(f)),
+                ]),
+              ),
+            ]),
+          ],
           const SizedBox(height: 12),
           Row(children: [
             Expanded(child: BitelyTextField(controller: protein, label: 'Protein', decimal: true, suffix: 'g', accent: C.protein)),
