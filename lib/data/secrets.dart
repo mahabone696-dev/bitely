@@ -45,7 +45,13 @@ class MemorySecretStore extends SecretStore {
   @override
   Future<String?> read(String key) async => values[key];
   @override
-  Future<void> write(String key, String value) async => value.isEmpty ? values.remove(key) : values[key] = value;
+  Future<void> write(String key, String value) async {
+    if (value.isEmpty) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
   @override
   Future<void> delete(String key) async => values.remove(key);
 }
