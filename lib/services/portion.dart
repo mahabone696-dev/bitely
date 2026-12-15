@@ -20,7 +20,8 @@ class Nutrition {
   }
 
   @override
-  bool operator ==(Object o) => o is Nutrition && o.kcal == kcal && o.proteinG == proteinG && o.carbsG == carbsG && o.fatG == fatG;
+  bool operator ==(Object other) =>
+      other is Nutrition && other.kcal == kcal && other.proteinG == proteinG && other.carbsG == carbsG && other.fatG == fatG;
   @override
   int get hashCode => Object.hash(kcal, proteinG, carbsG, fatG);
   @override
