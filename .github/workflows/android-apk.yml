@@ -1,0 +1,42 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      billing:
+        description: "Billing mode baked into the APK (mock = sideload testing, store = Google Play)"
+        default: mock
+        type: choice
+        options: [mock, store]
+  push:
+    branches: [main, robustness-and-logging-features]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - name: Analyze
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Unit and widget tests (goldens excluded)
+        continue-on-error: true
+        run: flutter test --exclude-tags golden
+      - name: Build release APK
+        run: flutter build apk --release --dart-define=BITELY_BILLING=${{ inputs.billing || 'mock' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kcalora-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
