@@ -21,11 +21,8 @@ abstract class SecretStore {
 
 class SecureSecretStore extends SecretStore {
   SecureSecretStore([FlutterSecureStorage? storage])
-      : _s = storage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(encryptedSharedPreferences: true),
-              iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
-            );
+      // Plugin defaults: Android Keystore-backed encryption, iOS Keychain.
+      : _s = storage ?? const FlutterSecureStorage();
   final FlutterSecureStorage _s;
 
   static const _prefix = 'kcalora.';
